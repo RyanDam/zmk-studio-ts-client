@@ -6,13 +6,14 @@
 
 /* eslint-disable */
 import * as _m0 from "protobufjs/minimal";
-import { Request as Request2, Response as Response9 } from "./behaviors";
-import { Notification as Notification14, Request as Request1, Response as Response8 } from "./core";
-import { Notification as Notification15, Request as Request3, Response as Response10 } from "./keymap";
-import { Notification as Notification17, Request as Request5, Response as Response12 } from "./macros";
-import { Response as Response7 } from "./meta";
-import { Notification as Notification16, Request as Request4, Response as Response11 } from "./sensors";
-import { Notification as Notification18, Request as Request6, Response as Response13 } from "./touchpad";
+import { Request as Request2, Response as Response10 } from "./behaviors";
+import { Notification as Notification16, Request as Request1, Response as Response9 } from "./core";
+import { Notification as Notification17, Request as Request3, Response as Response11 } from "./keymap";
+import { Notification as Notification19, Request as Request5, Response as Response13 } from "./macros";
+import { Response as Response8 } from "./meta";
+import { Notification as Notification18, Request as Request4, Response as Response12 } from "./sensors";
+import { Notification as Notification21, Request as Request7, Response as Response15 } from "./settings";
+import { Notification as Notification20, Request as Request6, Response as Response14 } from "./touchpad";
 
 export const protobufPackage = "zmk.studio";
 
@@ -26,6 +27,7 @@ export interface Request {
   sensors?: Request4 | undefined;
   macros?: Request5 | undefined;
   touchpad?: Request6 | undefined;
+  settings?: Request7 | undefined;
 }
 
 export interface Response {
@@ -35,21 +37,23 @@ export interface Response {
 
 export interface RequestResponse {
   requestId: number;
-  meta?: Response7 | undefined;
-  core?: Response8 | undefined;
-  behaviors?: Response9 | undefined;
-  keymap?: Response10 | undefined;
-  sensors?: Response11 | undefined;
-  macros?: Response12 | undefined;
-  touchpad?: Response13 | undefined;
+  meta?: Response8 | undefined;
+  core?: Response9 | undefined;
+  behaviors?: Response10 | undefined;
+  keymap?: Response11 | undefined;
+  sensors?: Response12 | undefined;
+  macros?: Response13 | undefined;
+  touchpad?: Response14 | undefined;
+  settings?: Response15 | undefined;
 }
 
 export interface Notification {
-  core?: Notification14 | undefined;
-  keymap?: Notification15 | undefined;
-  sensors?: Notification16 | undefined;
-  macros?: Notification17 | undefined;
-  touchpad?: Notification18 | undefined;
+  core?: Notification16 | undefined;
+  keymap?: Notification17 | undefined;
+  sensors?: Notification18 | undefined;
+  macros?: Notification19 | undefined;
+  touchpad?: Notification20 | undefined;
+  settings?: Notification21 | undefined;
 }
 
 function createBaseRequest(): Request {
@@ -61,6 +65,7 @@ function createBaseRequest(): Request {
     sensors: undefined,
     macros: undefined,
     touchpad: undefined,
+    settings: undefined,
   };
 }
 
@@ -86,6 +91,9 @@ export const Request = {
     }
     if (message.touchpad !== undefined) {
       Request6.encode(message.touchpad, writer.uint32(66).fork()).ldelim();
+    }
+    if (message.settings !== undefined) {
+      Request7.encode(message.settings, writer.uint32(74).fork()).ldelim();
     }
     return writer;
   },
@@ -146,6 +154,13 @@ export const Request = {
 
           message.touchpad = Request6.decode(reader, reader.uint32());
           continue;
+        case 9:
+          if (tag !== 74) {
+            break;
+          }
+
+          message.settings = Request7.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -164,6 +179,7 @@ export const Request = {
       sensors: isSet(object.sensors) ? Request4.fromJSON(object.sensors) : undefined,
       macros: isSet(object.macros) ? Request5.fromJSON(object.macros) : undefined,
       touchpad: isSet(object.touchpad) ? Request6.fromJSON(object.touchpad) : undefined,
+      settings: isSet(object.settings) ? Request7.fromJSON(object.settings) : undefined,
     };
   },
 
@@ -190,6 +206,9 @@ export const Request = {
     if (message.touchpad !== undefined) {
       obj.touchpad = Request6.toJSON(message.touchpad);
     }
+    if (message.settings !== undefined) {
+      obj.settings = Request7.toJSON(message.settings);
+    }
     return obj;
   },
 
@@ -214,6 +233,9 @@ export const Request = {
       : undefined;
     message.touchpad = (object.touchpad !== undefined && object.touchpad !== null)
       ? Request6.fromPartial(object.touchpad)
+      : undefined;
+    message.settings = (object.settings !== undefined && object.settings !== null)
+      ? Request7.fromPartial(object.settings)
       : undefined;
     return message;
   },
@@ -307,6 +329,7 @@ function createBaseRequestResponse(): RequestResponse {
     sensors: undefined,
     macros: undefined,
     touchpad: undefined,
+    settings: undefined,
   };
 }
 
@@ -316,25 +339,28 @@ export const RequestResponse = {
       writer.uint32(8).uint32(message.requestId);
     }
     if (message.meta !== undefined) {
-      Response7.encode(message.meta, writer.uint32(18).fork()).ldelim();
+      Response8.encode(message.meta, writer.uint32(18).fork()).ldelim();
     }
     if (message.core !== undefined) {
-      Response8.encode(message.core, writer.uint32(26).fork()).ldelim();
+      Response9.encode(message.core, writer.uint32(26).fork()).ldelim();
     }
     if (message.behaviors !== undefined) {
-      Response9.encode(message.behaviors, writer.uint32(34).fork()).ldelim();
+      Response10.encode(message.behaviors, writer.uint32(34).fork()).ldelim();
     }
     if (message.keymap !== undefined) {
-      Response10.encode(message.keymap, writer.uint32(42).fork()).ldelim();
+      Response11.encode(message.keymap, writer.uint32(42).fork()).ldelim();
     }
     if (message.sensors !== undefined) {
-      Response11.encode(message.sensors, writer.uint32(50).fork()).ldelim();
+      Response12.encode(message.sensors, writer.uint32(50).fork()).ldelim();
     }
     if (message.macros !== undefined) {
-      Response12.encode(message.macros, writer.uint32(58).fork()).ldelim();
+      Response13.encode(message.macros, writer.uint32(58).fork()).ldelim();
     }
     if (message.touchpad !== undefined) {
-      Response13.encode(message.touchpad, writer.uint32(66).fork()).ldelim();
+      Response14.encode(message.touchpad, writer.uint32(66).fork()).ldelim();
+    }
+    if (message.settings !== undefined) {
+      Response15.encode(message.settings, writer.uint32(74).fork()).ldelim();
     }
     return writer;
   },
@@ -358,49 +384,56 @@ export const RequestResponse = {
             break;
           }
 
-          message.meta = Response7.decode(reader, reader.uint32());
+          message.meta = Response8.decode(reader, reader.uint32());
           continue;
         case 3:
           if (tag !== 26) {
             break;
           }
 
-          message.core = Response8.decode(reader, reader.uint32());
+          message.core = Response9.decode(reader, reader.uint32());
           continue;
         case 4:
           if (tag !== 34) {
             break;
           }
 
-          message.behaviors = Response9.decode(reader, reader.uint32());
+          message.behaviors = Response10.decode(reader, reader.uint32());
           continue;
         case 5:
           if (tag !== 42) {
             break;
           }
 
-          message.keymap = Response10.decode(reader, reader.uint32());
+          message.keymap = Response11.decode(reader, reader.uint32());
           continue;
         case 6:
           if (tag !== 50) {
             break;
           }
 
-          message.sensors = Response11.decode(reader, reader.uint32());
+          message.sensors = Response12.decode(reader, reader.uint32());
           continue;
         case 7:
           if (tag !== 58) {
             break;
           }
 
-          message.macros = Response12.decode(reader, reader.uint32());
+          message.macros = Response13.decode(reader, reader.uint32());
           continue;
         case 8:
           if (tag !== 66) {
             break;
           }
 
-          message.touchpad = Response13.decode(reader, reader.uint32());
+          message.touchpad = Response14.decode(reader, reader.uint32());
+          continue;
+        case 9:
+          if (tag !== 74) {
+            break;
+          }
+
+          message.settings = Response15.decode(reader, reader.uint32());
           continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
@@ -414,13 +447,14 @@ export const RequestResponse = {
   fromJSON(object: any): RequestResponse {
     return {
       requestId: isSet(object.requestId) ? globalThis.Number(object.requestId) : 0,
-      meta: isSet(object.meta) ? Response7.fromJSON(object.meta) : undefined,
-      core: isSet(object.core) ? Response8.fromJSON(object.core) : undefined,
-      behaviors: isSet(object.behaviors) ? Response9.fromJSON(object.behaviors) : undefined,
-      keymap: isSet(object.keymap) ? Response10.fromJSON(object.keymap) : undefined,
-      sensors: isSet(object.sensors) ? Response11.fromJSON(object.sensors) : undefined,
-      macros: isSet(object.macros) ? Response12.fromJSON(object.macros) : undefined,
-      touchpad: isSet(object.touchpad) ? Response13.fromJSON(object.touchpad) : undefined,
+      meta: isSet(object.meta) ? Response8.fromJSON(object.meta) : undefined,
+      core: isSet(object.core) ? Response9.fromJSON(object.core) : undefined,
+      behaviors: isSet(object.behaviors) ? Response10.fromJSON(object.behaviors) : undefined,
+      keymap: isSet(object.keymap) ? Response11.fromJSON(object.keymap) : undefined,
+      sensors: isSet(object.sensors) ? Response12.fromJSON(object.sensors) : undefined,
+      macros: isSet(object.macros) ? Response13.fromJSON(object.macros) : undefined,
+      touchpad: isSet(object.touchpad) ? Response14.fromJSON(object.touchpad) : undefined,
+      settings: isSet(object.settings) ? Response15.fromJSON(object.settings) : undefined,
     };
   },
 
@@ -430,25 +464,28 @@ export const RequestResponse = {
       obj.requestId = Math.round(message.requestId);
     }
     if (message.meta !== undefined) {
-      obj.meta = Response7.toJSON(message.meta);
+      obj.meta = Response8.toJSON(message.meta);
     }
     if (message.core !== undefined) {
-      obj.core = Response8.toJSON(message.core);
+      obj.core = Response9.toJSON(message.core);
     }
     if (message.behaviors !== undefined) {
-      obj.behaviors = Response9.toJSON(message.behaviors);
+      obj.behaviors = Response10.toJSON(message.behaviors);
     }
     if (message.keymap !== undefined) {
-      obj.keymap = Response10.toJSON(message.keymap);
+      obj.keymap = Response11.toJSON(message.keymap);
     }
     if (message.sensors !== undefined) {
-      obj.sensors = Response11.toJSON(message.sensors);
+      obj.sensors = Response12.toJSON(message.sensors);
     }
     if (message.macros !== undefined) {
-      obj.macros = Response12.toJSON(message.macros);
+      obj.macros = Response13.toJSON(message.macros);
     }
     if (message.touchpad !== undefined) {
-      obj.touchpad = Response13.toJSON(message.touchpad);
+      obj.touchpad = Response14.toJSON(message.touchpad);
+    }
+    if (message.settings !== undefined) {
+      obj.settings = Response15.toJSON(message.settings);
     }
     return obj;
   },
@@ -459,47 +496,60 @@ export const RequestResponse = {
   fromPartial<I extends Exact<DeepPartial<RequestResponse>, I>>(object: I): RequestResponse {
     const message = createBaseRequestResponse();
     message.requestId = object.requestId ?? 0;
-    message.meta = (object.meta !== undefined && object.meta !== null) ? Response7.fromPartial(object.meta) : undefined;
-    message.core = (object.core !== undefined && object.core !== null) ? Response8.fromPartial(object.core) : undefined;
+    message.meta = (object.meta !== undefined && object.meta !== null) ? Response8.fromPartial(object.meta) : undefined;
+    message.core = (object.core !== undefined && object.core !== null) ? Response9.fromPartial(object.core) : undefined;
     message.behaviors = (object.behaviors !== undefined && object.behaviors !== null)
-      ? Response9.fromPartial(object.behaviors)
+      ? Response10.fromPartial(object.behaviors)
       : undefined;
     message.keymap = (object.keymap !== undefined && object.keymap !== null)
-      ? Response10.fromPartial(object.keymap)
+      ? Response11.fromPartial(object.keymap)
       : undefined;
     message.sensors = (object.sensors !== undefined && object.sensors !== null)
-      ? Response11.fromPartial(object.sensors)
+      ? Response12.fromPartial(object.sensors)
       : undefined;
     message.macros = (object.macros !== undefined && object.macros !== null)
-      ? Response12.fromPartial(object.macros)
+      ? Response13.fromPartial(object.macros)
       : undefined;
     message.touchpad = (object.touchpad !== undefined && object.touchpad !== null)
-      ? Response13.fromPartial(object.touchpad)
+      ? Response14.fromPartial(object.touchpad)
+      : undefined;
+    message.settings = (object.settings !== undefined && object.settings !== null)
+      ? Response15.fromPartial(object.settings)
       : undefined;
     return message;
   },
 };
 
 function createBaseNotification(): Notification {
-  return { core: undefined, keymap: undefined, sensors: undefined, macros: undefined, touchpad: undefined };
+  return {
+    core: undefined,
+    keymap: undefined,
+    sensors: undefined,
+    macros: undefined,
+    touchpad: undefined,
+    settings: undefined,
+  };
 }
 
 export const Notification = {
   encode(message: Notification, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.core !== undefined) {
-      Notification14.encode(message.core, writer.uint32(18).fork()).ldelim();
+      Notification16.encode(message.core, writer.uint32(18).fork()).ldelim();
     }
     if (message.keymap !== undefined) {
-      Notification15.encode(message.keymap, writer.uint32(42).fork()).ldelim();
+      Notification17.encode(message.keymap, writer.uint32(42).fork()).ldelim();
     }
     if (message.sensors !== undefined) {
-      Notification16.encode(message.sensors, writer.uint32(50).fork()).ldelim();
+      Notification18.encode(message.sensors, writer.uint32(50).fork()).ldelim();
     }
     if (message.macros !== undefined) {
-      Notification17.encode(message.macros, writer.uint32(58).fork()).ldelim();
+      Notification19.encode(message.macros, writer.uint32(58).fork()).ldelim();
     }
     if (message.touchpad !== undefined) {
-      Notification18.encode(message.touchpad, writer.uint32(66).fork()).ldelim();
+      Notification20.encode(message.touchpad, writer.uint32(66).fork()).ldelim();
+    }
+    if (message.settings !== undefined) {
+      Notification21.encode(message.settings, writer.uint32(74).fork()).ldelim();
     }
     return writer;
   },
@@ -516,35 +566,42 @@ export const Notification = {
             break;
           }
 
-          message.core = Notification14.decode(reader, reader.uint32());
+          message.core = Notification16.decode(reader, reader.uint32());
           continue;
         case 5:
           if (tag !== 42) {
             break;
           }
 
-          message.keymap = Notification15.decode(reader, reader.uint32());
+          message.keymap = Notification17.decode(reader, reader.uint32());
           continue;
         case 6:
           if (tag !== 50) {
             break;
           }
 
-          message.sensors = Notification16.decode(reader, reader.uint32());
+          message.sensors = Notification18.decode(reader, reader.uint32());
           continue;
         case 7:
           if (tag !== 58) {
             break;
           }
 
-          message.macros = Notification17.decode(reader, reader.uint32());
+          message.macros = Notification19.decode(reader, reader.uint32());
           continue;
         case 8:
           if (tag !== 66) {
             break;
           }
 
-          message.touchpad = Notification18.decode(reader, reader.uint32());
+          message.touchpad = Notification20.decode(reader, reader.uint32());
+          continue;
+        case 9:
+          if (tag !== 74) {
+            break;
+          }
+
+          message.settings = Notification21.decode(reader, reader.uint32());
           continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
@@ -557,30 +614,34 @@ export const Notification = {
 
   fromJSON(object: any): Notification {
     return {
-      core: isSet(object.core) ? Notification14.fromJSON(object.core) : undefined,
-      keymap: isSet(object.keymap) ? Notification15.fromJSON(object.keymap) : undefined,
-      sensors: isSet(object.sensors) ? Notification16.fromJSON(object.sensors) : undefined,
-      macros: isSet(object.macros) ? Notification17.fromJSON(object.macros) : undefined,
-      touchpad: isSet(object.touchpad) ? Notification18.fromJSON(object.touchpad) : undefined,
+      core: isSet(object.core) ? Notification16.fromJSON(object.core) : undefined,
+      keymap: isSet(object.keymap) ? Notification17.fromJSON(object.keymap) : undefined,
+      sensors: isSet(object.sensors) ? Notification18.fromJSON(object.sensors) : undefined,
+      macros: isSet(object.macros) ? Notification19.fromJSON(object.macros) : undefined,
+      touchpad: isSet(object.touchpad) ? Notification20.fromJSON(object.touchpad) : undefined,
+      settings: isSet(object.settings) ? Notification21.fromJSON(object.settings) : undefined,
     };
   },
 
   toJSON(message: Notification): unknown {
     const obj: any = {};
     if (message.core !== undefined) {
-      obj.core = Notification14.toJSON(message.core);
+      obj.core = Notification16.toJSON(message.core);
     }
     if (message.keymap !== undefined) {
-      obj.keymap = Notification15.toJSON(message.keymap);
+      obj.keymap = Notification17.toJSON(message.keymap);
     }
     if (message.sensors !== undefined) {
-      obj.sensors = Notification16.toJSON(message.sensors);
+      obj.sensors = Notification18.toJSON(message.sensors);
     }
     if (message.macros !== undefined) {
-      obj.macros = Notification17.toJSON(message.macros);
+      obj.macros = Notification19.toJSON(message.macros);
     }
     if (message.touchpad !== undefined) {
-      obj.touchpad = Notification18.toJSON(message.touchpad);
+      obj.touchpad = Notification20.toJSON(message.touchpad);
+    }
+    if (message.settings !== undefined) {
+      obj.settings = Notification21.toJSON(message.settings);
     }
     return obj;
   },
@@ -591,19 +652,22 @@ export const Notification = {
   fromPartial<I extends Exact<DeepPartial<Notification>, I>>(object: I): Notification {
     const message = createBaseNotification();
     message.core = (object.core !== undefined && object.core !== null)
-      ? Notification14.fromPartial(object.core)
+      ? Notification16.fromPartial(object.core)
       : undefined;
     message.keymap = (object.keymap !== undefined && object.keymap !== null)
-      ? Notification15.fromPartial(object.keymap)
+      ? Notification17.fromPartial(object.keymap)
       : undefined;
     message.sensors = (object.sensors !== undefined && object.sensors !== null)
-      ? Notification16.fromPartial(object.sensors)
+      ? Notification18.fromPartial(object.sensors)
       : undefined;
     message.macros = (object.macros !== undefined && object.macros !== null)
-      ? Notification17.fromPartial(object.macros)
+      ? Notification19.fromPartial(object.macros)
       : undefined;
     message.touchpad = (object.touchpad !== undefined && object.touchpad !== null)
-      ? Notification18.fromPartial(object.touchpad)
+      ? Notification20.fromPartial(object.touchpad)
+      : undefined;
+    message.settings = (object.settings !== undefined && object.settings !== null)
+      ? Notification21.fromPartial(object.settings)
       : undefined;
     return message;
   },

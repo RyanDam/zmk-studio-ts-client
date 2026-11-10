@@ -14,6 +14,7 @@ export enum Mode {
   MODE_UNSPECIFIED = 0,
   MODE_GESTURE = 1,
   MODE_MOUSE_SIMULATION = 2,
+  MODE_JOYSTICK = 3,
   UNRECOGNIZED = -1,
 }
 
@@ -28,6 +29,9 @@ export function modeFromJSON(object: any): Mode {
     case 2:
     case "MODE_MOUSE_SIMULATION":
       return Mode.MODE_MOUSE_SIMULATION;
+    case 3:
+    case "MODE_JOYSTICK":
+      return Mode.MODE_JOYSTICK;
     case -1:
     case "UNRECOGNIZED":
     default:
@@ -43,6 +47,8 @@ export function modeToJSON(object: Mode): string {
       return "MODE_GESTURE";
     case Mode.MODE_MOUSE_SIMULATION:
       return "MODE_MOUSE_SIMULATION";
+    case Mode.MODE_JOYSTICK:
+      return "MODE_JOYSTICK";
     case Mode.UNRECOGNIZED:
     default:
       return "UNRECOGNIZED";
@@ -154,6 +160,45 @@ export function sensitivityResultToJSON(object: SensitivityResult): string {
   }
 }
 
+export enum FrequencyResult {
+  FREQ_OK = 0,
+  FREQ_INVALID_LAYER = 1,
+  FREQ_INVALID_VALUE = 2,
+  UNRECOGNIZED = -1,
+}
+
+export function frequencyResultFromJSON(object: any): FrequencyResult {
+  switch (object) {
+    case 0:
+    case "FREQ_OK":
+      return FrequencyResult.FREQ_OK;
+    case 1:
+    case "FREQ_INVALID_LAYER":
+      return FrequencyResult.FREQ_INVALID_LAYER;
+    case 2:
+    case "FREQ_INVALID_VALUE":
+      return FrequencyResult.FREQ_INVALID_VALUE;
+    case -1:
+    case "UNRECOGNIZED":
+    default:
+      return FrequencyResult.UNRECOGNIZED;
+  }
+}
+
+export function frequencyResultToJSON(object: FrequencyResult): string {
+  switch (object) {
+    case FrequencyResult.FREQ_OK:
+      return "FREQ_OK";
+    case FrequencyResult.FREQ_INVALID_LAYER:
+      return "FREQ_INVALID_LAYER";
+    case FrequencyResult.FREQ_INVALID_VALUE:
+      return "FREQ_INVALID_VALUE";
+    case FrequencyResult.UNRECOGNIZED:
+    default:
+      return "UNRECOGNIZED";
+  }
+}
+
 export enum SaveResult {
   SAVE_OK = 0,
   SAVE_ERR = 1,
@@ -197,6 +242,7 @@ export interface Layer {
   name: string;
   mode: Mode;
   bindings: BehaviorBinding[];
+  frequency: number;
 }
 
 export interface Request {
@@ -207,6 +253,7 @@ export interface Request {
   saveChanges?: SaveChangesRequest | undefined;
   discardChanges?: DiscardChangesRequest | undefined;
   setSensitivity?: SetSensitivityRequest | undefined;
+  setFrequency?: SetFrequencyRequest | undefined;
 }
 
 export interface GetTouchpadConfigRequest {
@@ -235,6 +282,11 @@ export interface SetSensitivityRequest {
   sensitivity: number;
 }
 
+export interface SetFrequencyRequest {
+  layerId: number;
+  frequency: number;
+}
+
 export interface Response {
   getConfig?: TouchpadConfig | undefined;
   setMode?: SetTouchpadModeResponse | undefined;
@@ -243,6 +295,7 @@ export interface Response {
   saveChanges?: SaveChangesResponse | undefined;
   discardChanges?: boolean | undefined;
   setSensitivity?: SetSensitivityResponse | undefined;
+  setFrequency?: SetFrequencyResponse | undefined;
 }
 
 export interface SetTouchpadModeResponse {
@@ -255,6 +308,10 @@ export interface SetLayerBindingsResponse {
 
 export interface SetSensitivityResponse {
   result: SensitivityResult;
+}
+
+export interface SetFrequencyResponse {
+  result: FrequencyResult;
 }
 
 export interface SaveChangesResponse {
@@ -345,7 +402,7 @@ export const TouchpadConfig = {
 };
 
 function createBaseLayer(): Layer {
-  return { id: 0, name: "", mode: 0, bindings: [] };
+  return { id: 0, name: "", mode: 0, bindings: [], frequency: 0 };
 }
 
 export const Layer = {
@@ -361,6 +418,9 @@ export const Layer = {
     }
     for (const v of message.bindings) {
       BehaviorBinding.encode(v!, writer.uint32(34).fork()).ldelim();
+    }
+    if (message.frequency !== 0) {
+      writer.uint32(40).uint32(message.frequency);
     }
     return writer;
   },
@@ -400,6 +460,13 @@ export const Layer = {
 
           message.bindings.push(BehaviorBinding.decode(reader, reader.uint32()));
           continue;
+        case 5:
+          if (tag !== 40) {
+            break;
+          }
+
+          message.frequency = reader.uint32();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -417,6 +484,7 @@ export const Layer = {
       bindings: globalThis.Array.isArray(object?.bindings)
         ? object.bindings.map((e: any) => BehaviorBinding.fromJSON(e))
         : [],
+      frequency: isSet(object.frequency) ? globalThis.Number(object.frequency) : 0,
     };
   },
 
@@ -434,6 +502,9 @@ export const Layer = {
     if (message.bindings?.length) {
       obj.bindings = message.bindings.map((e) => BehaviorBinding.toJSON(e));
     }
+    if (message.frequency !== 0) {
+      obj.frequency = Math.round(message.frequency);
+    }
     return obj;
   },
 
@@ -446,6 +517,7 @@ export const Layer = {
     message.name = object.name ?? "";
     message.mode = object.mode ?? 0;
     message.bindings = object.bindings?.map((e) => BehaviorBinding.fromPartial(e)) || [];
+    message.frequency = object.frequency ?? 0;
     return message;
   },
 };
@@ -459,6 +531,7 @@ function createBaseRequest(): Request {
     saveChanges: undefined,
     discardChanges: undefined,
     setSensitivity: undefined,
+    setFrequency: undefined,
   };
 }
 
@@ -484,6 +557,9 @@ export const Request = {
     }
     if (message.setSensitivity !== undefined) {
       SetSensitivityRequest.encode(message.setSensitivity, writer.uint32(58).fork()).ldelim();
+    }
+    if (message.setFrequency !== undefined) {
+      SetFrequencyRequest.encode(message.setFrequency, writer.uint32(66).fork()).ldelim();
     }
     return writer;
   },
@@ -544,6 +620,13 @@ export const Request = {
 
           message.setSensitivity = SetSensitivityRequest.decode(reader, reader.uint32());
           continue;
+        case 8:
+          if (tag !== 66) {
+            break;
+          }
+
+          message.setFrequency = SetFrequencyRequest.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -566,6 +649,7 @@ export const Request = {
       saveChanges: isSet(object.saveChanges) ? SaveChangesRequest.fromJSON(object.saveChanges) : undefined,
       discardChanges: isSet(object.discardChanges) ? DiscardChangesRequest.fromJSON(object.discardChanges) : undefined,
       setSensitivity: isSet(object.setSensitivity) ? SetSensitivityRequest.fromJSON(object.setSensitivity) : undefined,
+      setFrequency: isSet(object.setFrequency) ? SetFrequencyRequest.fromJSON(object.setFrequency) : undefined,
     };
   },
 
@@ -591,6 +675,9 @@ export const Request = {
     }
     if (message.setSensitivity !== undefined) {
       obj.setSensitivity = SetSensitivityRequest.toJSON(message.setSensitivity);
+    }
+    if (message.setFrequency !== undefined) {
+      obj.setFrequency = SetFrequencyRequest.toJSON(message.setFrequency);
     }
     return obj;
   },
@@ -620,6 +707,9 @@ export const Request = {
       : undefined;
     message.setSensitivity = (object.setSensitivity !== undefined && object.setSensitivity !== null)
       ? SetSensitivityRequest.fromPartial(object.setSensitivity)
+      : undefined;
+    message.setFrequency = (object.setFrequency !== undefined && object.setFrequency !== null)
+      ? SetFrequencyRequest.fromPartial(object.setFrequency)
       : undefined;
     return message;
   },
@@ -1004,6 +1094,80 @@ export const SetSensitivityRequest = {
   },
 };
 
+function createBaseSetFrequencyRequest(): SetFrequencyRequest {
+  return { layerId: 0, frequency: 0 };
+}
+
+export const SetFrequencyRequest = {
+  encode(message: SetFrequencyRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.layerId !== 0) {
+      writer.uint32(8).uint32(message.layerId);
+    }
+    if (message.frequency !== 0) {
+      writer.uint32(16).uint32(message.frequency);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetFrequencyRequest {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetFrequencyRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.layerId = reader.uint32();
+          continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.frequency = reader.uint32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetFrequencyRequest {
+    return {
+      layerId: isSet(object.layerId) ? globalThis.Number(object.layerId) : 0,
+      frequency: isSet(object.frequency) ? globalThis.Number(object.frequency) : 0,
+    };
+  },
+
+  toJSON(message: SetFrequencyRequest): unknown {
+    const obj: any = {};
+    if (message.layerId !== 0) {
+      obj.layerId = Math.round(message.layerId);
+    }
+    if (message.frequency !== 0) {
+      obj.frequency = Math.round(message.frequency);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetFrequencyRequest>, I>>(base?: I): SetFrequencyRequest {
+    return SetFrequencyRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetFrequencyRequest>, I>>(object: I): SetFrequencyRequest {
+    const message = createBaseSetFrequencyRequest();
+    message.layerId = object.layerId ?? 0;
+    message.frequency = object.frequency ?? 0;
+    return message;
+  },
+};
+
 function createBaseResponse(): Response {
   return {
     getConfig: undefined,
@@ -1013,6 +1177,7 @@ function createBaseResponse(): Response {
     saveChanges: undefined,
     discardChanges: undefined,
     setSensitivity: undefined,
+    setFrequency: undefined,
   };
 }
 
@@ -1038,6 +1203,9 @@ export const Response = {
     }
     if (message.setSensitivity !== undefined) {
       SetSensitivityResponse.encode(message.setSensitivity, writer.uint32(58).fork()).ldelim();
+    }
+    if (message.setFrequency !== undefined) {
+      SetFrequencyResponse.encode(message.setFrequency, writer.uint32(66).fork()).ldelim();
     }
     return writer;
   },
@@ -1098,6 +1266,13 @@ export const Response = {
 
           message.setSensitivity = SetSensitivityResponse.decode(reader, reader.uint32());
           continue;
+        case 8:
+          if (tag !== 66) {
+            break;
+          }
+
+          message.setFrequency = SetFrequencyResponse.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1120,6 +1295,7 @@ export const Response = {
       saveChanges: isSet(object.saveChanges) ? SaveChangesResponse.fromJSON(object.saveChanges) : undefined,
       discardChanges: isSet(object.discardChanges) ? globalThis.Boolean(object.discardChanges) : undefined,
       setSensitivity: isSet(object.setSensitivity) ? SetSensitivityResponse.fromJSON(object.setSensitivity) : undefined,
+      setFrequency: isSet(object.setFrequency) ? SetFrequencyResponse.fromJSON(object.setFrequency) : undefined,
     };
   },
 
@@ -1146,6 +1322,9 @@ export const Response = {
     if (message.setSensitivity !== undefined) {
       obj.setSensitivity = SetSensitivityResponse.toJSON(message.setSensitivity);
     }
+    if (message.setFrequency !== undefined) {
+      obj.setFrequency = SetFrequencyResponse.toJSON(message.setFrequency);
+    }
     return obj;
   },
 
@@ -1170,6 +1349,9 @@ export const Response = {
     message.discardChanges = object.discardChanges ?? undefined;
     message.setSensitivity = (object.setSensitivity !== undefined && object.setSensitivity !== null)
       ? SetSensitivityResponse.fromPartial(object.setSensitivity)
+      : undefined;
+    message.setFrequency = (object.setFrequency !== undefined && object.setFrequency !== null)
+      ? SetFrequencyResponse.fromPartial(object.setFrequency)
       : undefined;
     return message;
   },
@@ -1341,6 +1523,63 @@ export const SetSensitivityResponse = {
   },
   fromPartial<I extends Exact<DeepPartial<SetSensitivityResponse>, I>>(object: I): SetSensitivityResponse {
     const message = createBaseSetSensitivityResponse();
+    message.result = object.result ?? 0;
+    return message;
+  },
+};
+
+function createBaseSetFrequencyResponse(): SetFrequencyResponse {
+  return { result: 0 };
+}
+
+export const SetFrequencyResponse = {
+  encode(message: SetFrequencyResponse, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.result !== 0) {
+      writer.uint32(8).int32(message.result);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetFrequencyResponse {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetFrequencyResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.result = reader.int32() as any;
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetFrequencyResponse {
+    return { result: isSet(object.result) ? frequencyResultFromJSON(object.result) : 0 };
+  },
+
+  toJSON(message: SetFrequencyResponse): unknown {
+    const obj: any = {};
+    if (message.result !== 0) {
+      obj.result = frequencyResultToJSON(message.result);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetFrequencyResponse>, I>>(base?: I): SetFrequencyResponse {
+    return SetFrequencyResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetFrequencyResponse>, I>>(object: I): SetFrequencyResponse {
+    const message = createBaseSetFrequencyResponse();
     message.result = object.result ?? 0;
     return message;
   },
