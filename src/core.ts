@@ -46,13 +46,21 @@ export interface Request {
   getDeviceInfo?: boolean | undefined;
   getLockState?: boolean | undefined;
   lock?: boolean | undefined;
-  resetSettings?: boolean | undefined;
+  resetSettings?:
+    | boolean
+    | undefined;
+  /**
+   * Reboot the device (pad10a 0x98 reboot_board parity; SECURED). The
+   * reply is sent first, the reset follows ~500 ms later.
+   */
+  reboot?: boolean | undefined;
 }
 
 export interface Response {
   getDeviceInfo?: GetDeviceInfoResponse | undefined;
   getLockState?: LockState | undefined;
   resetSettings?: boolean | undefined;
+  reboot?: boolean | undefined;
 }
 
 export interface GetDeviceInfoResponse {
@@ -65,7 +73,13 @@ export interface Notification {
 }
 
 function createBaseRequest(): Request {
-  return { getDeviceInfo: undefined, getLockState: undefined, lock: undefined, resetSettings: undefined };
+  return {
+    getDeviceInfo: undefined,
+    getLockState: undefined,
+    lock: undefined,
+    resetSettings: undefined,
+    reboot: undefined,
+  };
 }
 
 export const Request = {
@@ -81,6 +95,9 @@ export const Request = {
     }
     if (message.resetSettings !== undefined) {
       writer.uint32(32).bool(message.resetSettings);
+    }
+    if (message.reboot !== undefined) {
+      writer.uint32(40).bool(message.reboot);
     }
     return writer;
   },
@@ -120,6 +137,13 @@ export const Request = {
 
           message.resetSettings = reader.bool();
           continue;
+        case 5:
+          if (tag !== 40) {
+            break;
+          }
+
+          message.reboot = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -135,6 +159,7 @@ export const Request = {
       getLockState: isSet(object.getLockState) ? globalThis.Boolean(object.getLockState) : undefined,
       lock: isSet(object.lock) ? globalThis.Boolean(object.lock) : undefined,
       resetSettings: isSet(object.resetSettings) ? globalThis.Boolean(object.resetSettings) : undefined,
+      reboot: isSet(object.reboot) ? globalThis.Boolean(object.reboot) : undefined,
     };
   },
 
@@ -152,6 +177,9 @@ export const Request = {
     if (message.resetSettings !== undefined) {
       obj.resetSettings = message.resetSettings;
     }
+    if (message.reboot !== undefined) {
+      obj.reboot = message.reboot;
+    }
     return obj;
   },
 
@@ -164,12 +192,13 @@ export const Request = {
     message.getLockState = object.getLockState ?? undefined;
     message.lock = object.lock ?? undefined;
     message.resetSettings = object.resetSettings ?? undefined;
+    message.reboot = object.reboot ?? undefined;
     return message;
   },
 };
 
 function createBaseResponse(): Response {
-  return { getDeviceInfo: undefined, getLockState: undefined, resetSettings: undefined };
+  return { getDeviceInfo: undefined, getLockState: undefined, resetSettings: undefined, reboot: undefined };
 }
 
 export const Response = {
@@ -182,6 +211,9 @@ export const Response = {
     }
     if (message.resetSettings !== undefined) {
       writer.uint32(32).bool(message.resetSettings);
+    }
+    if (message.reboot !== undefined) {
+      writer.uint32(40).bool(message.reboot);
     }
     return writer;
   },
@@ -214,6 +246,13 @@ export const Response = {
 
           message.resetSettings = reader.bool();
           continue;
+        case 5:
+          if (tag !== 40) {
+            break;
+          }
+
+          message.reboot = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -228,6 +267,7 @@ export const Response = {
       getDeviceInfo: isSet(object.getDeviceInfo) ? GetDeviceInfoResponse.fromJSON(object.getDeviceInfo) : undefined,
       getLockState: isSet(object.getLockState) ? lockStateFromJSON(object.getLockState) : undefined,
       resetSettings: isSet(object.resetSettings) ? globalThis.Boolean(object.resetSettings) : undefined,
+      reboot: isSet(object.reboot) ? globalThis.Boolean(object.reboot) : undefined,
     };
   },
 
@@ -242,6 +282,9 @@ export const Response = {
     if (message.resetSettings !== undefined) {
       obj.resetSettings = message.resetSettings;
     }
+    if (message.reboot !== undefined) {
+      obj.reboot = message.reboot;
+    }
     return obj;
   },
 
@@ -255,6 +298,7 @@ export const Response = {
       : undefined;
     message.getLockState = object.getLockState ?? undefined;
     message.resetSettings = object.resetSettings ?? undefined;
+    message.reboot = object.reboot ?? undefined;
     return message;
   },
 };

@@ -140,6 +140,7 @@ export interface Request {
   checkUnsavedChanges?: boolean | undefined;
   saveChanges?: boolean | undefined;
   discardChanges?: boolean | undefined;
+  setMacroName?: SetMacroNameRequest | undefined;
 }
 
 export interface Response {
@@ -149,6 +150,7 @@ export interface Response {
   checkUnsavedChanges?: boolean | undefined;
   saveChanges?: SaveChangesResponse | undefined;
   discardChanges?: boolean | undefined;
+  setMacroName?: boolean | undefined;
 }
 
 export interface MacroList {
@@ -158,6 +160,8 @@ export interface MacroList {
 export interface MacroInfo {
   index: number;
   maxSteps: number;
+  /** Display name ("" = unnamed; UIs fall back to e.g. "M<index+1>"). */
+  name: string;
 }
 
 export interface MacroStep {
@@ -174,6 +178,11 @@ export interface MacroDetails {
 export interface SetMacroDetailsRequest {
   index: number;
   steps: MacroStep[];
+}
+
+export interface SetMacroNameRequest {
+  index: number;
+  name: string;
 }
 
 export interface SaveChangesResponse {
@@ -193,6 +202,7 @@ function createBaseRequest(): Request {
     checkUnsavedChanges: undefined,
     saveChanges: undefined,
     discardChanges: undefined,
+    setMacroName: undefined,
   };
 }
 
@@ -215,6 +225,9 @@ export const Request = {
     }
     if (message.discardChanges !== undefined) {
       writer.uint32(48).bool(message.discardChanges);
+    }
+    if (message.setMacroName !== undefined) {
+      SetMacroNameRequest.encode(message.setMacroName, writer.uint32(58).fork()).ldelim();
     }
     return writer;
   },
@@ -268,6 +281,13 @@ export const Request = {
 
           message.discardChanges = reader.bool();
           continue;
+        case 7:
+          if (tag !== 58) {
+            break;
+          }
+
+          message.setMacroName = SetMacroNameRequest.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -289,6 +309,7 @@ export const Request = {
         : undefined,
       saveChanges: isSet(object.saveChanges) ? globalThis.Boolean(object.saveChanges) : undefined,
       discardChanges: isSet(object.discardChanges) ? globalThis.Boolean(object.discardChanges) : undefined,
+      setMacroName: isSet(object.setMacroName) ? SetMacroNameRequest.fromJSON(object.setMacroName) : undefined,
     };
   },
 
@@ -312,6 +333,9 @@ export const Request = {
     if (message.discardChanges !== undefined) {
       obj.discardChanges = message.discardChanges;
     }
+    if (message.setMacroName !== undefined) {
+      obj.setMacroName = SetMacroNameRequest.toJSON(message.setMacroName);
+    }
     return obj;
   },
 
@@ -328,6 +352,9 @@ export const Request = {
     message.checkUnsavedChanges = object.checkUnsavedChanges ?? undefined;
     message.saveChanges = object.saveChanges ?? undefined;
     message.discardChanges = object.discardChanges ?? undefined;
+    message.setMacroName = (object.setMacroName !== undefined && object.setMacroName !== null)
+      ? SetMacroNameRequest.fromPartial(object.setMacroName)
+      : undefined;
     return message;
   },
 };
@@ -340,6 +367,7 @@ function createBaseResponse(): Response {
     checkUnsavedChanges: undefined,
     saveChanges: undefined,
     discardChanges: undefined,
+    setMacroName: undefined,
   };
 }
 
@@ -362,6 +390,9 @@ export const Response = {
     }
     if (message.discardChanges !== undefined) {
       writer.uint32(48).bool(message.discardChanges);
+    }
+    if (message.setMacroName !== undefined) {
+      writer.uint32(56).bool(message.setMacroName);
     }
     return writer;
   },
@@ -415,6 +446,13 @@ export const Response = {
 
           message.discardChanges = reader.bool();
           continue;
+        case 7:
+          if (tag !== 56) {
+            break;
+          }
+
+          message.setMacroName = reader.bool();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -436,6 +474,7 @@ export const Response = {
         : undefined,
       saveChanges: isSet(object.saveChanges) ? SaveChangesResponse.fromJSON(object.saveChanges) : undefined,
       discardChanges: isSet(object.discardChanges) ? globalThis.Boolean(object.discardChanges) : undefined,
+      setMacroName: isSet(object.setMacroName) ? globalThis.Boolean(object.setMacroName) : undefined,
     };
   },
 
@@ -459,6 +498,9 @@ export const Response = {
     if (message.discardChanges !== undefined) {
       obj.discardChanges = message.discardChanges;
     }
+    if (message.setMacroName !== undefined) {
+      obj.setMacroName = message.setMacroName;
+    }
     return obj;
   },
 
@@ -479,6 +521,7 @@ export const Response = {
       ? SaveChangesResponse.fromPartial(object.saveChanges)
       : undefined;
     message.discardChanges = object.discardChanges ?? undefined;
+    message.setMacroName = object.setMacroName ?? undefined;
     return message;
   },
 };
@@ -543,7 +586,7 @@ export const MacroList = {
 };
 
 function createBaseMacroInfo(): MacroInfo {
-  return { index: 0, maxSteps: 0 };
+  return { index: 0, maxSteps: 0, name: "" };
 }
 
 export const MacroInfo = {
@@ -553,6 +596,9 @@ export const MacroInfo = {
     }
     if (message.maxSteps !== 0) {
       writer.uint32(16).uint32(message.maxSteps);
+    }
+    if (message.name !== "") {
+      writer.uint32(26).string(message.name);
     }
     return writer;
   },
@@ -578,6 +624,13 @@ export const MacroInfo = {
 
           message.maxSteps = reader.uint32();
           continue;
+        case 3:
+          if (tag !== 26) {
+            break;
+          }
+
+          message.name = reader.string();
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -591,6 +644,7 @@ export const MacroInfo = {
     return {
       index: isSet(object.index) ? globalThis.Number(object.index) : 0,
       maxSteps: isSet(object.maxSteps) ? globalThis.Number(object.maxSteps) : 0,
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
     };
   },
 
@@ -602,6 +656,9 @@ export const MacroInfo = {
     if (message.maxSteps !== 0) {
       obj.maxSteps = Math.round(message.maxSteps);
     }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
     return obj;
   },
 
@@ -612,6 +669,7 @@ export const MacroInfo = {
     const message = createBaseMacroInfo();
     message.index = object.index ?? 0;
     message.maxSteps = object.maxSteps ?? 0;
+    message.name = object.name ?? "";
     return message;
   },
 };
@@ -851,6 +909,80 @@ export const SetMacroDetailsRequest = {
     const message = createBaseSetMacroDetailsRequest();
     message.index = object.index ?? 0;
     message.steps = object.steps?.map((e) => MacroStep.fromPartial(e)) || [];
+    return message;
+  },
+};
+
+function createBaseSetMacroNameRequest(): SetMacroNameRequest {
+  return { index: 0, name: "" };
+}
+
+export const SetMacroNameRequest = {
+  encode(message: SetMacroNameRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.index !== 0) {
+      writer.uint32(8).uint32(message.index);
+    }
+    if (message.name !== "") {
+      writer.uint32(18).string(message.name);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetMacroNameRequest {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetMacroNameRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.index = reader.uint32();
+          continue;
+        case 2:
+          if (tag !== 18) {
+            break;
+          }
+
+          message.name = reader.string();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetMacroNameRequest {
+    return {
+      index: isSet(object.index) ? globalThis.Number(object.index) : 0,
+      name: isSet(object.name) ? globalThis.String(object.name) : "",
+    };
+  },
+
+  toJSON(message: SetMacroNameRequest): unknown {
+    const obj: any = {};
+    if (message.index !== 0) {
+      obj.index = Math.round(message.index);
+    }
+    if (message.name !== "") {
+      obj.name = message.name;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetMacroNameRequest>, I>>(base?: I): SetMacroNameRequest {
+    return SetMacroNameRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetMacroNameRequest>, I>>(object: I): SetMacroNameRequest {
+    const message = createBaseSetMacroNameRequest();
+    message.index = object.index ?? 0;
+    message.name = object.name ?? "";
     return message;
   },
 };
