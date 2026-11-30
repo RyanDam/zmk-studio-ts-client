@@ -126,7 +126,11 @@ export async function call_rpc(
 
     if (value.meta?.noResponse) {
       throw new NoResponseError();
-    } else if (value.meta?.simpleError) {
+    } else if (value.meta?.simpleError !== undefined) {
+      // IMPORTANT: GENERIC = 0 is a *valid* error and falsy. Branch on the
+      // oneof presence (ts-proto leaves the arm `undefined` when the field
+      // was not on the wire), never on truthiness, or generic errors get
+      // silently swallowed.
       throw new MetaError(value.meta.simpleError);
     }
 
