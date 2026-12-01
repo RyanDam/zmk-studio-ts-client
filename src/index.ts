@@ -6,6 +6,7 @@ import { RpcTransport } from './transport';
 import { Mutex } from 'async-mutex';
 import { ErrorConditions } from './meta';
 export { Request, RequestResponse, Response, Notification };
+export { ErrorConditions };
 
 export interface RpcConnection {
   label: string;
