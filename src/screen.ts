@@ -11,18 +11,30 @@ export const protobufPackage = "zmk.screen";
 
 /**
  * Coban Tab 1a screen subsystem (backlog a14): navigate the tab's screen
- * manager, and sync the wall clock from the host. Functional port of
- * pad10a's raw-HID commands 0x51 (set_screen) and 0x52 (set_time)
- * (keyboards/coban/pad10a/hid/hid.h:19-42). The screen `name` is the
- * stable id registered with ZMK_DISPLAY_DEFINE_SCREEN (a08); time sync
- * lands on the a09 seam zmk_time_sync().
+ * manager, sync the wall clock from the host, and read/write the display
+ * settings the screen manager and the clock page own. Functional port of
+ * pad10a's raw-HID commands 0x51 (set_screen), 0x52 (set_time), 0x01
+ * (brightness) and 0x55 (clock format) (keyboards/coban/pad10a/hid/hid.h:19-42).
+ * The screen `name` is the stable id registered with ZMK_DISPLAY_DEFINE_SCREEN
+ * (a08); time sync lands on the a09 seam zmk_time_sync(); the settings below
+ * land on the display-config and clock-config seams.
  */
 
 export interface Request {
   getScreens?: GetScreensRequest | undefined;
   setScreen?: SetScreenRequest | undefined;
   setTime?: SetTimeRequest | undefined;
-  getTime?: boolean | undefined;
+  getTime?:
+    | boolean
+    | undefined;
+  /**
+   * Display settings (backlog a18): backlight + touch-idle policy, and the
+   * clock page's format. Reads are UNSECURED, writes SECURED (persisted).
+   */
+  getDisplayConfig?: GetDisplayConfigRequest | undefined;
+  setDisplayConfig?: SetDisplayConfigRequest | undefined;
+  getClockConfig?: GetClockConfigRequest | undefined;
+  setClockConfig?: SetClockConfigRequest | undefined;
 }
 
 export interface GetScreensRequest {
@@ -56,15 +68,94 @@ export interface GetTimeResponse {
   synced: boolean;
 }
 
+export interface DisplayConfig {
+  /** duty while active, 0..100 (0 = panel dark) */
+  brightnessPct: number;
+  /** duty while idle-dimmed, 0..100 */
+  dimPct: number;
+  /** touch-idle before dimming; 0 = never dim */
+  dimTimeoutS: number;
+  /** touch-idle before blanking; 0 = never blank */
+  blankTimeoutS: number;
+}
+
+export interface GetDisplayConfigRequest {
+}
+
+/**
+ * Partial update: an unset field is left alone, so a brightness slider does not
+ * have to know the idle policy. Wrapped value messages, as zmk.settings does.
+ */
+export interface SetDisplayConfigRequest {
+  brightnessPct: SetDisplayConfigRequest_UInt32Value | undefined;
+  dimPct: SetDisplayConfigRequest_UInt32Value | undefined;
+  dimTimeoutS: SetDisplayConfigRequest_UInt32Value | undefined;
+  blankTimeoutS: SetDisplayConfigRequest_UInt32Value | undefined;
+}
+
+export interface SetDisplayConfigRequest_UInt32Value {
+  value: number;
+}
+
+/** Always the live truth after apply, including the values the device clamped. */
+export interface SetDisplayConfigResponse {
+  config: DisplayConfig | undefined;
+}
+
+export interface ClockConfig {
+  /** 0 clock only, 1 calendar only, 2 fusion */
+  layout: number;
+  /** enum zmk_clock_style (0 sans) */
+  clockStyle: number;
+  /** enum zmk_calendar_style (0 month grid) */
+  calendarStyle: number;
+  /** 0 = 24 h, 1 = 12 h */
+  hourFormat: number;
+  /** 0 hide AM/PM, 1 show (12 h only) */
+  hourIndicator: number;
+  /** 0 DD/MM/YYYY 1 MM/DD/YYYY 2 YYYY/MM/DD */
+  dateFormat: number;
+  /** 3 "D Mon YYYY" (5 Dec 2026) */
+  dateVisibility: number;
+}
+
+export interface GetClockConfigRequest {
+}
+
+/**
+ * Whole-config write (seven small ids, one form in the UI). These are
+ * enumerated ids, not magnitudes, so an unknown one has no nearest valid value:
+ * the call is rejected with simple_error GENERIC and nothing changes. On a
+ * settings load, though, a stored unknown id falls back per field to its
+ * Kconfig seed.
+ */
+export interface SetClockConfigRequest {
+  config: ClockConfig | undefined;
+}
+
+export interface SetClockConfigResponse {
+  /** live truth after clamp + rebuild */
+  config: ClockConfig | undefined;
+}
+
 export interface Response {
   getScreens?: GetScreensResponse | undefined;
   setScreen?: boolean | undefined;
   setTime?: boolean | undefined;
   getTime?: GetTimeResponse | undefined;
+  getDisplayConfig?: DisplayConfig | undefined;
+  setDisplayConfig?: SetDisplayConfigResponse | undefined;
+  getClockConfig?: ClockConfig | undefined;
+  setClockConfig?: SetClockConfigResponse | undefined;
 }
 
 export interface Notification {
-  screenChanged?: ScreenChanged | undefined;
+  screenChanged?:
+    | ScreenChanged
+    | undefined;
+  /** on-glass or another host */
+  displayConfigChanged?: DisplayConfig | undefined;
+  clockConfigChanged?: ClockConfig | undefined;
 }
 
 export interface ScreenChanged {
@@ -73,7 +164,16 @@ export interface ScreenChanged {
 }
 
 function createBaseRequest(): Request {
-  return { getScreens: undefined, setScreen: undefined, setTime: undefined, getTime: undefined };
+  return {
+    getScreens: undefined,
+    setScreen: undefined,
+    setTime: undefined,
+    getTime: undefined,
+    getDisplayConfig: undefined,
+    setDisplayConfig: undefined,
+    getClockConfig: undefined,
+    setClockConfig: undefined,
+  };
 }
 
 export const Request = {
@@ -89,6 +189,18 @@ export const Request = {
     }
     if (message.getTime !== undefined) {
       writer.uint32(32).bool(message.getTime);
+    }
+    if (message.getDisplayConfig !== undefined) {
+      GetDisplayConfigRequest.encode(message.getDisplayConfig, writer.uint32(42).fork()).ldelim();
+    }
+    if (message.setDisplayConfig !== undefined) {
+      SetDisplayConfigRequest.encode(message.setDisplayConfig, writer.uint32(50).fork()).ldelim();
+    }
+    if (message.getClockConfig !== undefined) {
+      GetClockConfigRequest.encode(message.getClockConfig, writer.uint32(58).fork()).ldelim();
+    }
+    if (message.setClockConfig !== undefined) {
+      SetClockConfigRequest.encode(message.setClockConfig, writer.uint32(66).fork()).ldelim();
     }
     return writer;
   },
@@ -128,6 +240,34 @@ export const Request = {
 
           message.getTime = reader.bool();
           continue;
+        case 5:
+          if (tag !== 42) {
+            break;
+          }
+
+          message.getDisplayConfig = GetDisplayConfigRequest.decode(reader, reader.uint32());
+          continue;
+        case 6:
+          if (tag !== 50) {
+            break;
+          }
+
+          message.setDisplayConfig = SetDisplayConfigRequest.decode(reader, reader.uint32());
+          continue;
+        case 7:
+          if (tag !== 58) {
+            break;
+          }
+
+          message.getClockConfig = GetClockConfigRequest.decode(reader, reader.uint32());
+          continue;
+        case 8:
+          if (tag !== 66) {
+            break;
+          }
+
+          message.setClockConfig = SetClockConfigRequest.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -143,6 +283,14 @@ export const Request = {
       setScreen: isSet(object.setScreen) ? SetScreenRequest.fromJSON(object.setScreen) : undefined,
       setTime: isSet(object.setTime) ? SetTimeRequest.fromJSON(object.setTime) : undefined,
       getTime: isSet(object.getTime) ? globalThis.Boolean(object.getTime) : undefined,
+      getDisplayConfig: isSet(object.getDisplayConfig)
+        ? GetDisplayConfigRequest.fromJSON(object.getDisplayConfig)
+        : undefined,
+      setDisplayConfig: isSet(object.setDisplayConfig)
+        ? SetDisplayConfigRequest.fromJSON(object.setDisplayConfig)
+        : undefined,
+      getClockConfig: isSet(object.getClockConfig) ? GetClockConfigRequest.fromJSON(object.getClockConfig) : undefined,
+      setClockConfig: isSet(object.setClockConfig) ? SetClockConfigRequest.fromJSON(object.setClockConfig) : undefined,
     };
   },
 
@@ -159,6 +307,18 @@ export const Request = {
     }
     if (message.getTime !== undefined) {
       obj.getTime = message.getTime;
+    }
+    if (message.getDisplayConfig !== undefined) {
+      obj.getDisplayConfig = GetDisplayConfigRequest.toJSON(message.getDisplayConfig);
+    }
+    if (message.setDisplayConfig !== undefined) {
+      obj.setDisplayConfig = SetDisplayConfigRequest.toJSON(message.setDisplayConfig);
+    }
+    if (message.getClockConfig !== undefined) {
+      obj.getClockConfig = GetClockConfigRequest.toJSON(message.getClockConfig);
+    }
+    if (message.setClockConfig !== undefined) {
+      obj.setClockConfig = SetClockConfigRequest.toJSON(message.setClockConfig);
     }
     return obj;
   },
@@ -178,6 +338,18 @@ export const Request = {
       ? SetTimeRequest.fromPartial(object.setTime)
       : undefined;
     message.getTime = object.getTime ?? undefined;
+    message.getDisplayConfig = (object.getDisplayConfig !== undefined && object.getDisplayConfig !== null)
+      ? GetDisplayConfigRequest.fromPartial(object.getDisplayConfig)
+      : undefined;
+    message.setDisplayConfig = (object.setDisplayConfig !== undefined && object.setDisplayConfig !== null)
+      ? SetDisplayConfigRequest.fromPartial(object.setDisplayConfig)
+      : undefined;
+    message.getClockConfig = (object.getClockConfig !== undefined && object.getClockConfig !== null)
+      ? GetClockConfigRequest.fromPartial(object.getClockConfig)
+      : undefined;
+    message.setClockConfig = (object.setClockConfig !== undefined && object.setClockConfig !== null)
+      ? SetClockConfigRequest.fromPartial(object.setClockConfig)
+      : undefined;
     return message;
   },
 };
@@ -561,8 +733,720 @@ export const GetTimeResponse = {
   },
 };
 
+function createBaseDisplayConfig(): DisplayConfig {
+  return { brightnessPct: 0, dimPct: 0, dimTimeoutS: 0, blankTimeoutS: 0 };
+}
+
+export const DisplayConfig = {
+  encode(message: DisplayConfig, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.brightnessPct !== 0) {
+      writer.uint32(8).uint32(message.brightnessPct);
+    }
+    if (message.dimPct !== 0) {
+      writer.uint32(16).uint32(message.dimPct);
+    }
+    if (message.dimTimeoutS !== 0) {
+      writer.uint32(24).uint32(message.dimTimeoutS);
+    }
+    if (message.blankTimeoutS !== 0) {
+      writer.uint32(32).uint32(message.blankTimeoutS);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): DisplayConfig {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseDisplayConfig();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.brightnessPct = reader.uint32();
+          continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.dimPct = reader.uint32();
+          continue;
+        case 3:
+          if (tag !== 24) {
+            break;
+          }
+
+          message.dimTimeoutS = reader.uint32();
+          continue;
+        case 4:
+          if (tag !== 32) {
+            break;
+          }
+
+          message.blankTimeoutS = reader.uint32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): DisplayConfig {
+    return {
+      brightnessPct: isSet(object.brightnessPct) ? globalThis.Number(object.brightnessPct) : 0,
+      dimPct: isSet(object.dimPct) ? globalThis.Number(object.dimPct) : 0,
+      dimTimeoutS: isSet(object.dimTimeoutS) ? globalThis.Number(object.dimTimeoutS) : 0,
+      blankTimeoutS: isSet(object.blankTimeoutS) ? globalThis.Number(object.blankTimeoutS) : 0,
+    };
+  },
+
+  toJSON(message: DisplayConfig): unknown {
+    const obj: any = {};
+    if (message.brightnessPct !== 0) {
+      obj.brightnessPct = Math.round(message.brightnessPct);
+    }
+    if (message.dimPct !== 0) {
+      obj.dimPct = Math.round(message.dimPct);
+    }
+    if (message.dimTimeoutS !== 0) {
+      obj.dimTimeoutS = Math.round(message.dimTimeoutS);
+    }
+    if (message.blankTimeoutS !== 0) {
+      obj.blankTimeoutS = Math.round(message.blankTimeoutS);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<DisplayConfig>, I>>(base?: I): DisplayConfig {
+    return DisplayConfig.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<DisplayConfig>, I>>(object: I): DisplayConfig {
+    const message = createBaseDisplayConfig();
+    message.brightnessPct = object.brightnessPct ?? 0;
+    message.dimPct = object.dimPct ?? 0;
+    message.dimTimeoutS = object.dimTimeoutS ?? 0;
+    message.blankTimeoutS = object.blankTimeoutS ?? 0;
+    return message;
+  },
+};
+
+function createBaseGetDisplayConfigRequest(): GetDisplayConfigRequest {
+  return {};
+}
+
+export const GetDisplayConfigRequest = {
+  encode(_: GetDisplayConfigRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): GetDisplayConfigRequest {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseGetDisplayConfigRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(_: any): GetDisplayConfigRequest {
+    return {};
+  },
+
+  toJSON(_: GetDisplayConfigRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetDisplayConfigRequest>, I>>(base?: I): GetDisplayConfigRequest {
+    return GetDisplayConfigRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetDisplayConfigRequest>, I>>(_: I): GetDisplayConfigRequest {
+    const message = createBaseGetDisplayConfigRequest();
+    return message;
+  },
+};
+
+function createBaseSetDisplayConfigRequest(): SetDisplayConfigRequest {
+  return { brightnessPct: undefined, dimPct: undefined, dimTimeoutS: undefined, blankTimeoutS: undefined };
+}
+
+export const SetDisplayConfigRequest = {
+  encode(message: SetDisplayConfigRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.brightnessPct !== undefined) {
+      SetDisplayConfigRequest_UInt32Value.encode(message.brightnessPct, writer.uint32(10).fork()).ldelim();
+    }
+    if (message.dimPct !== undefined) {
+      SetDisplayConfigRequest_UInt32Value.encode(message.dimPct, writer.uint32(18).fork()).ldelim();
+    }
+    if (message.dimTimeoutS !== undefined) {
+      SetDisplayConfigRequest_UInt32Value.encode(message.dimTimeoutS, writer.uint32(26).fork()).ldelim();
+    }
+    if (message.blankTimeoutS !== undefined) {
+      SetDisplayConfigRequest_UInt32Value.encode(message.blankTimeoutS, writer.uint32(34).fork()).ldelim();
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetDisplayConfigRequest {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetDisplayConfigRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 10) {
+            break;
+          }
+
+          message.brightnessPct = SetDisplayConfigRequest_UInt32Value.decode(reader, reader.uint32());
+          continue;
+        case 2:
+          if (tag !== 18) {
+            break;
+          }
+
+          message.dimPct = SetDisplayConfigRequest_UInt32Value.decode(reader, reader.uint32());
+          continue;
+        case 3:
+          if (tag !== 26) {
+            break;
+          }
+
+          message.dimTimeoutS = SetDisplayConfigRequest_UInt32Value.decode(reader, reader.uint32());
+          continue;
+        case 4:
+          if (tag !== 34) {
+            break;
+          }
+
+          message.blankTimeoutS = SetDisplayConfigRequest_UInt32Value.decode(reader, reader.uint32());
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetDisplayConfigRequest {
+    return {
+      brightnessPct: isSet(object.brightnessPct)
+        ? SetDisplayConfigRequest_UInt32Value.fromJSON(object.brightnessPct)
+        : undefined,
+      dimPct: isSet(object.dimPct) ? SetDisplayConfigRequest_UInt32Value.fromJSON(object.dimPct) : undefined,
+      dimTimeoutS: isSet(object.dimTimeoutS)
+        ? SetDisplayConfigRequest_UInt32Value.fromJSON(object.dimTimeoutS)
+        : undefined,
+      blankTimeoutS: isSet(object.blankTimeoutS)
+        ? SetDisplayConfigRequest_UInt32Value.fromJSON(object.blankTimeoutS)
+        : undefined,
+    };
+  },
+
+  toJSON(message: SetDisplayConfigRequest): unknown {
+    const obj: any = {};
+    if (message.brightnessPct !== undefined) {
+      obj.brightnessPct = SetDisplayConfigRequest_UInt32Value.toJSON(message.brightnessPct);
+    }
+    if (message.dimPct !== undefined) {
+      obj.dimPct = SetDisplayConfigRequest_UInt32Value.toJSON(message.dimPct);
+    }
+    if (message.dimTimeoutS !== undefined) {
+      obj.dimTimeoutS = SetDisplayConfigRequest_UInt32Value.toJSON(message.dimTimeoutS);
+    }
+    if (message.blankTimeoutS !== undefined) {
+      obj.blankTimeoutS = SetDisplayConfigRequest_UInt32Value.toJSON(message.blankTimeoutS);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetDisplayConfigRequest>, I>>(base?: I): SetDisplayConfigRequest {
+    return SetDisplayConfigRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetDisplayConfigRequest>, I>>(object: I): SetDisplayConfigRequest {
+    const message = createBaseSetDisplayConfigRequest();
+    message.brightnessPct = (object.brightnessPct !== undefined && object.brightnessPct !== null)
+      ? SetDisplayConfigRequest_UInt32Value.fromPartial(object.brightnessPct)
+      : undefined;
+    message.dimPct = (object.dimPct !== undefined && object.dimPct !== null)
+      ? SetDisplayConfigRequest_UInt32Value.fromPartial(object.dimPct)
+      : undefined;
+    message.dimTimeoutS = (object.dimTimeoutS !== undefined && object.dimTimeoutS !== null)
+      ? SetDisplayConfigRequest_UInt32Value.fromPartial(object.dimTimeoutS)
+      : undefined;
+    message.blankTimeoutS = (object.blankTimeoutS !== undefined && object.blankTimeoutS !== null)
+      ? SetDisplayConfigRequest_UInt32Value.fromPartial(object.blankTimeoutS)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseSetDisplayConfigRequest_UInt32Value(): SetDisplayConfigRequest_UInt32Value {
+  return { value: 0 };
+}
+
+export const SetDisplayConfigRequest_UInt32Value = {
+  encode(message: SetDisplayConfigRequest_UInt32Value, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.value !== 0) {
+      writer.uint32(8).uint32(message.value);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetDisplayConfigRequest_UInt32Value {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetDisplayConfigRequest_UInt32Value();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.value = reader.uint32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetDisplayConfigRequest_UInt32Value {
+    return { value: isSet(object.value) ? globalThis.Number(object.value) : 0 };
+  },
+
+  toJSON(message: SetDisplayConfigRequest_UInt32Value): unknown {
+    const obj: any = {};
+    if (message.value !== 0) {
+      obj.value = Math.round(message.value);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetDisplayConfigRequest_UInt32Value>, I>>(
+    base?: I,
+  ): SetDisplayConfigRequest_UInt32Value {
+    return SetDisplayConfigRequest_UInt32Value.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetDisplayConfigRequest_UInt32Value>, I>>(
+    object: I,
+  ): SetDisplayConfigRequest_UInt32Value {
+    const message = createBaseSetDisplayConfigRequest_UInt32Value();
+    message.value = object.value ?? 0;
+    return message;
+  },
+};
+
+function createBaseSetDisplayConfigResponse(): SetDisplayConfigResponse {
+  return { config: undefined };
+}
+
+export const SetDisplayConfigResponse = {
+  encode(message: SetDisplayConfigResponse, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.config !== undefined) {
+      DisplayConfig.encode(message.config, writer.uint32(10).fork()).ldelim();
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetDisplayConfigResponse {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetDisplayConfigResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 10) {
+            break;
+          }
+
+          message.config = DisplayConfig.decode(reader, reader.uint32());
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetDisplayConfigResponse {
+    return { config: isSet(object.config) ? DisplayConfig.fromJSON(object.config) : undefined };
+  },
+
+  toJSON(message: SetDisplayConfigResponse): unknown {
+    const obj: any = {};
+    if (message.config !== undefined) {
+      obj.config = DisplayConfig.toJSON(message.config);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetDisplayConfigResponse>, I>>(base?: I): SetDisplayConfigResponse {
+    return SetDisplayConfigResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetDisplayConfigResponse>, I>>(object: I): SetDisplayConfigResponse {
+    const message = createBaseSetDisplayConfigResponse();
+    message.config = (object.config !== undefined && object.config !== null)
+      ? DisplayConfig.fromPartial(object.config)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseClockConfig(): ClockConfig {
+  return {
+    layout: 0,
+    clockStyle: 0,
+    calendarStyle: 0,
+    hourFormat: 0,
+    hourIndicator: 0,
+    dateFormat: 0,
+    dateVisibility: 0,
+  };
+}
+
+export const ClockConfig = {
+  encode(message: ClockConfig, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.layout !== 0) {
+      writer.uint32(8).uint32(message.layout);
+    }
+    if (message.clockStyle !== 0) {
+      writer.uint32(16).uint32(message.clockStyle);
+    }
+    if (message.calendarStyle !== 0) {
+      writer.uint32(24).uint32(message.calendarStyle);
+    }
+    if (message.hourFormat !== 0) {
+      writer.uint32(32).uint32(message.hourFormat);
+    }
+    if (message.hourIndicator !== 0) {
+      writer.uint32(40).uint32(message.hourIndicator);
+    }
+    if (message.dateFormat !== 0) {
+      writer.uint32(48).uint32(message.dateFormat);
+    }
+    if (message.dateVisibility !== 0) {
+      writer.uint32(56).uint32(message.dateVisibility);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): ClockConfig {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseClockConfig();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.layout = reader.uint32();
+          continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.clockStyle = reader.uint32();
+          continue;
+        case 3:
+          if (tag !== 24) {
+            break;
+          }
+
+          message.calendarStyle = reader.uint32();
+          continue;
+        case 4:
+          if (tag !== 32) {
+            break;
+          }
+
+          message.hourFormat = reader.uint32();
+          continue;
+        case 5:
+          if (tag !== 40) {
+            break;
+          }
+
+          message.hourIndicator = reader.uint32();
+          continue;
+        case 6:
+          if (tag !== 48) {
+            break;
+          }
+
+          message.dateFormat = reader.uint32();
+          continue;
+        case 7:
+          if (tag !== 56) {
+            break;
+          }
+
+          message.dateVisibility = reader.uint32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): ClockConfig {
+    return {
+      layout: isSet(object.layout) ? globalThis.Number(object.layout) : 0,
+      clockStyle: isSet(object.clockStyle) ? globalThis.Number(object.clockStyle) : 0,
+      calendarStyle: isSet(object.calendarStyle) ? globalThis.Number(object.calendarStyle) : 0,
+      hourFormat: isSet(object.hourFormat) ? globalThis.Number(object.hourFormat) : 0,
+      hourIndicator: isSet(object.hourIndicator) ? globalThis.Number(object.hourIndicator) : 0,
+      dateFormat: isSet(object.dateFormat) ? globalThis.Number(object.dateFormat) : 0,
+      dateVisibility: isSet(object.dateVisibility) ? globalThis.Number(object.dateVisibility) : 0,
+    };
+  },
+
+  toJSON(message: ClockConfig): unknown {
+    const obj: any = {};
+    if (message.layout !== 0) {
+      obj.layout = Math.round(message.layout);
+    }
+    if (message.clockStyle !== 0) {
+      obj.clockStyle = Math.round(message.clockStyle);
+    }
+    if (message.calendarStyle !== 0) {
+      obj.calendarStyle = Math.round(message.calendarStyle);
+    }
+    if (message.hourFormat !== 0) {
+      obj.hourFormat = Math.round(message.hourFormat);
+    }
+    if (message.hourIndicator !== 0) {
+      obj.hourIndicator = Math.round(message.hourIndicator);
+    }
+    if (message.dateFormat !== 0) {
+      obj.dateFormat = Math.round(message.dateFormat);
+    }
+    if (message.dateVisibility !== 0) {
+      obj.dateVisibility = Math.round(message.dateVisibility);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<ClockConfig>, I>>(base?: I): ClockConfig {
+    return ClockConfig.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<ClockConfig>, I>>(object: I): ClockConfig {
+    const message = createBaseClockConfig();
+    message.layout = object.layout ?? 0;
+    message.clockStyle = object.clockStyle ?? 0;
+    message.calendarStyle = object.calendarStyle ?? 0;
+    message.hourFormat = object.hourFormat ?? 0;
+    message.hourIndicator = object.hourIndicator ?? 0;
+    message.dateFormat = object.dateFormat ?? 0;
+    message.dateVisibility = object.dateVisibility ?? 0;
+    return message;
+  },
+};
+
+function createBaseGetClockConfigRequest(): GetClockConfigRequest {
+  return {};
+}
+
+export const GetClockConfigRequest = {
+  encode(_: GetClockConfigRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): GetClockConfigRequest {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseGetClockConfigRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(_: any): GetClockConfigRequest {
+    return {};
+  },
+
+  toJSON(_: GetClockConfigRequest): unknown {
+    const obj: any = {};
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<GetClockConfigRequest>, I>>(base?: I): GetClockConfigRequest {
+    return GetClockConfigRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<GetClockConfigRequest>, I>>(_: I): GetClockConfigRequest {
+    const message = createBaseGetClockConfigRequest();
+    return message;
+  },
+};
+
+function createBaseSetClockConfigRequest(): SetClockConfigRequest {
+  return { config: undefined };
+}
+
+export const SetClockConfigRequest = {
+  encode(message: SetClockConfigRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.config !== undefined) {
+      ClockConfig.encode(message.config, writer.uint32(10).fork()).ldelim();
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetClockConfigRequest {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetClockConfigRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 10) {
+            break;
+          }
+
+          message.config = ClockConfig.decode(reader, reader.uint32());
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetClockConfigRequest {
+    return { config: isSet(object.config) ? ClockConfig.fromJSON(object.config) : undefined };
+  },
+
+  toJSON(message: SetClockConfigRequest): unknown {
+    const obj: any = {};
+    if (message.config !== undefined) {
+      obj.config = ClockConfig.toJSON(message.config);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetClockConfigRequest>, I>>(base?: I): SetClockConfigRequest {
+    return SetClockConfigRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetClockConfigRequest>, I>>(object: I): SetClockConfigRequest {
+    const message = createBaseSetClockConfigRequest();
+    message.config = (object.config !== undefined && object.config !== null)
+      ? ClockConfig.fromPartial(object.config)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseSetClockConfigResponse(): SetClockConfigResponse {
+  return { config: undefined };
+}
+
+export const SetClockConfigResponse = {
+  encode(message: SetClockConfigResponse, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.config !== undefined) {
+      ClockConfig.encode(message.config, writer.uint32(10).fork()).ldelim();
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetClockConfigResponse {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetClockConfigResponse();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 10) {
+            break;
+          }
+
+          message.config = ClockConfig.decode(reader, reader.uint32());
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetClockConfigResponse {
+    return { config: isSet(object.config) ? ClockConfig.fromJSON(object.config) : undefined };
+  },
+
+  toJSON(message: SetClockConfigResponse): unknown {
+    const obj: any = {};
+    if (message.config !== undefined) {
+      obj.config = ClockConfig.toJSON(message.config);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetClockConfigResponse>, I>>(base?: I): SetClockConfigResponse {
+    return SetClockConfigResponse.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetClockConfigResponse>, I>>(object: I): SetClockConfigResponse {
+    const message = createBaseSetClockConfigResponse();
+    message.config = (object.config !== undefined && object.config !== null)
+      ? ClockConfig.fromPartial(object.config)
+      : undefined;
+    return message;
+  },
+};
+
 function createBaseResponse(): Response {
-  return { getScreens: undefined, setScreen: undefined, setTime: undefined, getTime: undefined };
+  return {
+    getScreens: undefined,
+    setScreen: undefined,
+    setTime: undefined,
+    getTime: undefined,
+    getDisplayConfig: undefined,
+    setDisplayConfig: undefined,
+    getClockConfig: undefined,
+    setClockConfig: undefined,
+  };
 }
 
 export const Response = {
@@ -578,6 +1462,18 @@ export const Response = {
     }
     if (message.getTime !== undefined) {
       GetTimeResponse.encode(message.getTime, writer.uint32(34).fork()).ldelim();
+    }
+    if (message.getDisplayConfig !== undefined) {
+      DisplayConfig.encode(message.getDisplayConfig, writer.uint32(42).fork()).ldelim();
+    }
+    if (message.setDisplayConfig !== undefined) {
+      SetDisplayConfigResponse.encode(message.setDisplayConfig, writer.uint32(50).fork()).ldelim();
+    }
+    if (message.getClockConfig !== undefined) {
+      ClockConfig.encode(message.getClockConfig, writer.uint32(58).fork()).ldelim();
+    }
+    if (message.setClockConfig !== undefined) {
+      SetClockConfigResponse.encode(message.setClockConfig, writer.uint32(66).fork()).ldelim();
     }
     return writer;
   },
@@ -617,6 +1513,34 @@ export const Response = {
 
           message.getTime = GetTimeResponse.decode(reader, reader.uint32());
           continue;
+        case 5:
+          if (tag !== 42) {
+            break;
+          }
+
+          message.getDisplayConfig = DisplayConfig.decode(reader, reader.uint32());
+          continue;
+        case 6:
+          if (tag !== 50) {
+            break;
+          }
+
+          message.setDisplayConfig = SetDisplayConfigResponse.decode(reader, reader.uint32());
+          continue;
+        case 7:
+          if (tag !== 58) {
+            break;
+          }
+
+          message.getClockConfig = ClockConfig.decode(reader, reader.uint32());
+          continue;
+        case 8:
+          if (tag !== 66) {
+            break;
+          }
+
+          message.setClockConfig = SetClockConfigResponse.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -632,6 +1556,12 @@ export const Response = {
       setScreen: isSet(object.setScreen) ? globalThis.Boolean(object.setScreen) : undefined,
       setTime: isSet(object.setTime) ? globalThis.Boolean(object.setTime) : undefined,
       getTime: isSet(object.getTime) ? GetTimeResponse.fromJSON(object.getTime) : undefined,
+      getDisplayConfig: isSet(object.getDisplayConfig) ? DisplayConfig.fromJSON(object.getDisplayConfig) : undefined,
+      setDisplayConfig: isSet(object.setDisplayConfig)
+        ? SetDisplayConfigResponse.fromJSON(object.setDisplayConfig)
+        : undefined,
+      getClockConfig: isSet(object.getClockConfig) ? ClockConfig.fromJSON(object.getClockConfig) : undefined,
+      setClockConfig: isSet(object.setClockConfig) ? SetClockConfigResponse.fromJSON(object.setClockConfig) : undefined,
     };
   },
 
@@ -649,6 +1579,18 @@ export const Response = {
     if (message.getTime !== undefined) {
       obj.getTime = GetTimeResponse.toJSON(message.getTime);
     }
+    if (message.getDisplayConfig !== undefined) {
+      obj.getDisplayConfig = DisplayConfig.toJSON(message.getDisplayConfig);
+    }
+    if (message.setDisplayConfig !== undefined) {
+      obj.setDisplayConfig = SetDisplayConfigResponse.toJSON(message.setDisplayConfig);
+    }
+    if (message.getClockConfig !== undefined) {
+      obj.getClockConfig = ClockConfig.toJSON(message.getClockConfig);
+    }
+    if (message.setClockConfig !== undefined) {
+      obj.setClockConfig = SetClockConfigResponse.toJSON(message.setClockConfig);
+    }
     return obj;
   },
 
@@ -665,18 +1607,36 @@ export const Response = {
     message.getTime = (object.getTime !== undefined && object.getTime !== null)
       ? GetTimeResponse.fromPartial(object.getTime)
       : undefined;
+    message.getDisplayConfig = (object.getDisplayConfig !== undefined && object.getDisplayConfig !== null)
+      ? DisplayConfig.fromPartial(object.getDisplayConfig)
+      : undefined;
+    message.setDisplayConfig = (object.setDisplayConfig !== undefined && object.setDisplayConfig !== null)
+      ? SetDisplayConfigResponse.fromPartial(object.setDisplayConfig)
+      : undefined;
+    message.getClockConfig = (object.getClockConfig !== undefined && object.getClockConfig !== null)
+      ? ClockConfig.fromPartial(object.getClockConfig)
+      : undefined;
+    message.setClockConfig = (object.setClockConfig !== undefined && object.setClockConfig !== null)
+      ? SetClockConfigResponse.fromPartial(object.setClockConfig)
+      : undefined;
     return message;
   },
 };
 
 function createBaseNotification(): Notification {
-  return { screenChanged: undefined };
+  return { screenChanged: undefined, displayConfigChanged: undefined, clockConfigChanged: undefined };
 }
 
 export const Notification = {
   encode(message: Notification, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.screenChanged !== undefined) {
       ScreenChanged.encode(message.screenChanged, writer.uint32(10).fork()).ldelim();
+    }
+    if (message.displayConfigChanged !== undefined) {
+      DisplayConfig.encode(message.displayConfigChanged, writer.uint32(18).fork()).ldelim();
+    }
+    if (message.clockConfigChanged !== undefined) {
+      ClockConfig.encode(message.clockConfigChanged, writer.uint32(26).fork()).ldelim();
     }
     return writer;
   },
@@ -695,6 +1655,20 @@ export const Notification = {
 
           message.screenChanged = ScreenChanged.decode(reader, reader.uint32());
           continue;
+        case 2:
+          if (tag !== 18) {
+            break;
+          }
+
+          message.displayConfigChanged = DisplayConfig.decode(reader, reader.uint32());
+          continue;
+        case 3:
+          if (tag !== 26) {
+            break;
+          }
+
+          message.clockConfigChanged = ClockConfig.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -705,13 +1679,27 @@ export const Notification = {
   },
 
   fromJSON(object: any): Notification {
-    return { screenChanged: isSet(object.screenChanged) ? ScreenChanged.fromJSON(object.screenChanged) : undefined };
+    return {
+      screenChanged: isSet(object.screenChanged) ? ScreenChanged.fromJSON(object.screenChanged) : undefined,
+      displayConfigChanged: isSet(object.displayConfigChanged)
+        ? DisplayConfig.fromJSON(object.displayConfigChanged)
+        : undefined,
+      clockConfigChanged: isSet(object.clockConfigChanged)
+        ? ClockConfig.fromJSON(object.clockConfigChanged)
+        : undefined,
+    };
   },
 
   toJSON(message: Notification): unknown {
     const obj: any = {};
     if (message.screenChanged !== undefined) {
       obj.screenChanged = ScreenChanged.toJSON(message.screenChanged);
+    }
+    if (message.displayConfigChanged !== undefined) {
+      obj.displayConfigChanged = DisplayConfig.toJSON(message.displayConfigChanged);
+    }
+    if (message.clockConfigChanged !== undefined) {
+      obj.clockConfigChanged = ClockConfig.toJSON(message.clockConfigChanged);
     }
     return obj;
   },
@@ -723,6 +1711,12 @@ export const Notification = {
     const message = createBaseNotification();
     message.screenChanged = (object.screenChanged !== undefined && object.screenChanged !== null)
       ? ScreenChanged.fromPartial(object.screenChanged)
+      : undefined;
+    message.displayConfigChanged = (object.displayConfigChanged !== undefined && object.displayConfigChanged !== null)
+      ? DisplayConfig.fromPartial(object.displayConfigChanged)
+      : undefined;
+    message.clockConfigChanged = (object.clockConfigChanged !== undefined && object.clockConfigChanged !== null)
+      ? ClockConfig.fromPartial(object.clockConfigChanged)
       : undefined;
     return message;
   },

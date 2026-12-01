@@ -47,7 +47,44 @@ export interface Request {
   uploadEnd?: UploadEndRequest | undefined;
   uploadAbort?: UploadAbortRequest | undefined;
   uploadStatus?: boolean | undefined;
-  uploadGc?: boolean | undefined;
+  uploadGc?:
+    | boolean
+    | undefined;
+  /**
+   * Background-art settings (backlog a18): pad10a's raw 0x63 on/off switch,
+   * plus the readability scrim over the art. Persisted, so SECURED.
+   */
+  getBackground?: boolean | undefined;
+  setBackground?: SetBackgroundRequest | undefined;
+}
+
+/**
+ * One persisted config in the animation engine (zmk/app/src/display/anim.c,
+ * settings "display/anim" keys "bg" and "tint"). The background is the same
+ * shared player every page attaches, so switching it off shows the plain theme
+ * on all of them; the dedicated anim page keeps playing either way.
+ */
+export interface BackgroundConfig {
+  enabled: boolean;
+  /** scrim opacity over the art, raw LVGL 0..255, 0 = none */
+  tintOpa: number;
+}
+
+export interface SetBackgroundRequest {
+  enabled: SetBackgroundRequest_BoolValue | undefined;
+  tintOpa: SetBackgroundRequest_UInt32Value | undefined;
+}
+
+/**
+ * Partial update, same wrapped-value shape as SetDisplayConfigRequest and
+ * zmk.settings: a scrim slider must not re-send `enabled`.
+ */
+export interface SetBackgroundRequest_BoolValue {
+  value: boolean;
+}
+
+export interface SetBackgroundRequest_UInt32Value {
+  value: number;
 }
 
 export interface ActivateAssetRequest {
@@ -143,7 +180,11 @@ export interface UploadProgress {
 }
 
 export interface Notification {
-  uploadProgress?: UploadProgress | undefined;
+  uploadProgress?:
+    | UploadProgress
+    | undefined;
+  /** another host changed the art settings */
+  backgroundChanged?: BackgroundConfig | undefined;
 }
 
 export interface Response {
@@ -156,6 +197,11 @@ export interface Response {
   uploadAbort?: boolean | undefined;
   uploadStatus?: UploadStatusResponse | undefined;
   uploadGc?: UploadGcResponse | undefined;
+  getBackground?:
+    | BackgroundConfig
+    | undefined;
+  /** live truth after apply */
+  setBackground?: BackgroundConfig | undefined;
 }
 
 function createBaseAssetInfo(): AssetInfo {
@@ -273,6 +319,8 @@ function createBaseRequest(): Request {
     uploadAbort: undefined,
     uploadStatus: undefined,
     uploadGc: undefined,
+    getBackground: undefined,
+    setBackground: undefined,
   };
 }
 
@@ -304,6 +352,12 @@ export const Request = {
     }
     if (message.uploadGc !== undefined) {
       writer.uint32(72).bool(message.uploadGc);
+    }
+    if (message.getBackground !== undefined) {
+      writer.uint32(80).bool(message.getBackground);
+    }
+    if (message.setBackground !== undefined) {
+      SetBackgroundRequest.encode(message.setBackground, writer.uint32(90).fork()).ldelim();
     }
     return writer;
   },
@@ -378,6 +432,20 @@ export const Request = {
 
           message.uploadGc = reader.bool();
           continue;
+        case 10:
+          if (tag !== 80) {
+            break;
+          }
+
+          message.getBackground = reader.bool();
+          continue;
+        case 11:
+          if (tag !== 90) {
+            break;
+          }
+
+          message.setBackground = SetBackgroundRequest.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -398,6 +466,8 @@ export const Request = {
       uploadAbort: isSet(object.uploadAbort) ? UploadAbortRequest.fromJSON(object.uploadAbort) : undefined,
       uploadStatus: isSet(object.uploadStatus) ? globalThis.Boolean(object.uploadStatus) : undefined,
       uploadGc: isSet(object.uploadGc) ? globalThis.Boolean(object.uploadGc) : undefined,
+      getBackground: isSet(object.getBackground) ? globalThis.Boolean(object.getBackground) : undefined,
+      setBackground: isSet(object.setBackground) ? SetBackgroundRequest.fromJSON(object.setBackground) : undefined,
     };
   },
 
@@ -430,6 +500,12 @@ export const Request = {
     if (message.uploadGc !== undefined) {
       obj.uploadGc = message.uploadGc;
     }
+    if (message.getBackground !== undefined) {
+      obj.getBackground = message.getBackground;
+    }
+    if (message.setBackground !== undefined) {
+      obj.setBackground = SetBackgroundRequest.toJSON(message.setBackground);
+    }
     return obj;
   },
 
@@ -459,6 +535,282 @@ export const Request = {
       : undefined;
     message.uploadStatus = object.uploadStatus ?? undefined;
     message.uploadGc = object.uploadGc ?? undefined;
+    message.getBackground = object.getBackground ?? undefined;
+    message.setBackground = (object.setBackground !== undefined && object.setBackground !== null)
+      ? SetBackgroundRequest.fromPartial(object.setBackground)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseBackgroundConfig(): BackgroundConfig {
+  return { enabled: false, tintOpa: 0 };
+}
+
+export const BackgroundConfig = {
+  encode(message: BackgroundConfig, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.enabled !== false) {
+      writer.uint32(8).bool(message.enabled);
+    }
+    if (message.tintOpa !== 0) {
+      writer.uint32(16).uint32(message.tintOpa);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): BackgroundConfig {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseBackgroundConfig();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.enabled = reader.bool();
+          continue;
+        case 2:
+          if (tag !== 16) {
+            break;
+          }
+
+          message.tintOpa = reader.uint32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): BackgroundConfig {
+    return {
+      enabled: isSet(object.enabled) ? globalThis.Boolean(object.enabled) : false,
+      tintOpa: isSet(object.tintOpa) ? globalThis.Number(object.tintOpa) : 0,
+    };
+  },
+
+  toJSON(message: BackgroundConfig): unknown {
+    const obj: any = {};
+    if (message.enabled !== false) {
+      obj.enabled = message.enabled;
+    }
+    if (message.tintOpa !== 0) {
+      obj.tintOpa = Math.round(message.tintOpa);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<BackgroundConfig>, I>>(base?: I): BackgroundConfig {
+    return BackgroundConfig.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<BackgroundConfig>, I>>(object: I): BackgroundConfig {
+    const message = createBaseBackgroundConfig();
+    message.enabled = object.enabled ?? false;
+    message.tintOpa = object.tintOpa ?? 0;
+    return message;
+  },
+};
+
+function createBaseSetBackgroundRequest(): SetBackgroundRequest {
+  return { enabled: undefined, tintOpa: undefined };
+}
+
+export const SetBackgroundRequest = {
+  encode(message: SetBackgroundRequest, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.enabled !== undefined) {
+      SetBackgroundRequest_BoolValue.encode(message.enabled, writer.uint32(10).fork()).ldelim();
+    }
+    if (message.tintOpa !== undefined) {
+      SetBackgroundRequest_UInt32Value.encode(message.tintOpa, writer.uint32(18).fork()).ldelim();
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetBackgroundRequest {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetBackgroundRequest();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 10) {
+            break;
+          }
+
+          message.enabled = SetBackgroundRequest_BoolValue.decode(reader, reader.uint32());
+          continue;
+        case 2:
+          if (tag !== 18) {
+            break;
+          }
+
+          message.tintOpa = SetBackgroundRequest_UInt32Value.decode(reader, reader.uint32());
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetBackgroundRequest {
+    return {
+      enabled: isSet(object.enabled) ? SetBackgroundRequest_BoolValue.fromJSON(object.enabled) : undefined,
+      tintOpa: isSet(object.tintOpa) ? SetBackgroundRequest_UInt32Value.fromJSON(object.tintOpa) : undefined,
+    };
+  },
+
+  toJSON(message: SetBackgroundRequest): unknown {
+    const obj: any = {};
+    if (message.enabled !== undefined) {
+      obj.enabled = SetBackgroundRequest_BoolValue.toJSON(message.enabled);
+    }
+    if (message.tintOpa !== undefined) {
+      obj.tintOpa = SetBackgroundRequest_UInt32Value.toJSON(message.tintOpa);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetBackgroundRequest>, I>>(base?: I): SetBackgroundRequest {
+    return SetBackgroundRequest.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetBackgroundRequest>, I>>(object: I): SetBackgroundRequest {
+    const message = createBaseSetBackgroundRequest();
+    message.enabled = (object.enabled !== undefined && object.enabled !== null)
+      ? SetBackgroundRequest_BoolValue.fromPartial(object.enabled)
+      : undefined;
+    message.tintOpa = (object.tintOpa !== undefined && object.tintOpa !== null)
+      ? SetBackgroundRequest_UInt32Value.fromPartial(object.tintOpa)
+      : undefined;
+    return message;
+  },
+};
+
+function createBaseSetBackgroundRequest_BoolValue(): SetBackgroundRequest_BoolValue {
+  return { value: false };
+}
+
+export const SetBackgroundRequest_BoolValue = {
+  encode(message: SetBackgroundRequest_BoolValue, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.value !== false) {
+      writer.uint32(8).bool(message.value);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetBackgroundRequest_BoolValue {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetBackgroundRequest_BoolValue();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.value = reader.bool();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetBackgroundRequest_BoolValue {
+    return { value: isSet(object.value) ? globalThis.Boolean(object.value) : false };
+  },
+
+  toJSON(message: SetBackgroundRequest_BoolValue): unknown {
+    const obj: any = {};
+    if (message.value !== false) {
+      obj.value = message.value;
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetBackgroundRequest_BoolValue>, I>>(base?: I): SetBackgroundRequest_BoolValue {
+    return SetBackgroundRequest_BoolValue.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetBackgroundRequest_BoolValue>, I>>(
+    object: I,
+  ): SetBackgroundRequest_BoolValue {
+    const message = createBaseSetBackgroundRequest_BoolValue();
+    message.value = object.value ?? false;
+    return message;
+  },
+};
+
+function createBaseSetBackgroundRequest_UInt32Value(): SetBackgroundRequest_UInt32Value {
+  return { value: 0 };
+}
+
+export const SetBackgroundRequest_UInt32Value = {
+  encode(message: SetBackgroundRequest_UInt32Value, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
+    if (message.value !== 0) {
+      writer.uint32(8).uint32(message.value);
+    }
+    return writer;
+  },
+
+  decode(input: _m0.Reader | Uint8Array, length?: number): SetBackgroundRequest_UInt32Value {
+    const reader = input instanceof _m0.Reader ? input : _m0.Reader.create(input);
+    let end = length === undefined ? reader.len : reader.pos + length;
+    const message = createBaseSetBackgroundRequest_UInt32Value();
+    while (reader.pos < end) {
+      const tag = reader.uint32();
+      switch (tag >>> 3) {
+        case 1:
+          if (tag !== 8) {
+            break;
+          }
+
+          message.value = reader.uint32();
+          continue;
+      }
+      if ((tag & 7) === 4 || tag === 0) {
+        break;
+      }
+      reader.skipType(tag & 7);
+    }
+    return message;
+  },
+
+  fromJSON(object: any): SetBackgroundRequest_UInt32Value {
+    return { value: isSet(object.value) ? globalThis.Number(object.value) : 0 };
+  },
+
+  toJSON(message: SetBackgroundRequest_UInt32Value): unknown {
+    const obj: any = {};
+    if (message.value !== 0) {
+      obj.value = Math.round(message.value);
+    }
+    return obj;
+  },
+
+  create<I extends Exact<DeepPartial<SetBackgroundRequest_UInt32Value>, I>>(
+    base?: I,
+  ): SetBackgroundRequest_UInt32Value {
+    return SetBackgroundRequest_UInt32Value.fromPartial(base ?? ({} as any));
+  },
+  fromPartial<I extends Exact<DeepPartial<SetBackgroundRequest_UInt32Value>, I>>(
+    object: I,
+  ): SetBackgroundRequest_UInt32Value {
+    const message = createBaseSetBackgroundRequest_UInt32Value();
+    message.value = object.value ?? 0;
     return message;
   },
 };
@@ -1495,13 +1847,16 @@ export const UploadProgress = {
 };
 
 function createBaseNotification(): Notification {
-  return { uploadProgress: undefined };
+  return { uploadProgress: undefined, backgroundChanged: undefined };
 }
 
 export const Notification = {
   encode(message: Notification, writer: _m0.Writer = _m0.Writer.create()): _m0.Writer {
     if (message.uploadProgress !== undefined) {
       UploadProgress.encode(message.uploadProgress, writer.uint32(10).fork()).ldelim();
+    }
+    if (message.backgroundChanged !== undefined) {
+      BackgroundConfig.encode(message.backgroundChanged, writer.uint32(18).fork()).ldelim();
     }
     return writer;
   },
@@ -1520,6 +1875,13 @@ export const Notification = {
 
           message.uploadProgress = UploadProgress.decode(reader, reader.uint32());
           continue;
+        case 2:
+          if (tag !== 18) {
+            break;
+          }
+
+          message.backgroundChanged = BackgroundConfig.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1532,6 +1894,9 @@ export const Notification = {
   fromJSON(object: any): Notification {
     return {
       uploadProgress: isSet(object.uploadProgress) ? UploadProgress.fromJSON(object.uploadProgress) : undefined,
+      backgroundChanged: isSet(object.backgroundChanged)
+        ? BackgroundConfig.fromJSON(object.backgroundChanged)
+        : undefined,
     };
   },
 
@@ -1539,6 +1904,9 @@ export const Notification = {
     const obj: any = {};
     if (message.uploadProgress !== undefined) {
       obj.uploadProgress = UploadProgress.toJSON(message.uploadProgress);
+    }
+    if (message.backgroundChanged !== undefined) {
+      obj.backgroundChanged = BackgroundConfig.toJSON(message.backgroundChanged);
     }
     return obj;
   },
@@ -1550,6 +1918,9 @@ export const Notification = {
     const message = createBaseNotification();
     message.uploadProgress = (object.uploadProgress !== undefined && object.uploadProgress !== null)
       ? UploadProgress.fromPartial(object.uploadProgress)
+      : undefined;
+    message.backgroundChanged = (object.backgroundChanged !== undefined && object.backgroundChanged !== null)
+      ? BackgroundConfig.fromPartial(object.backgroundChanged)
       : undefined;
     return message;
   },
@@ -1566,6 +1937,8 @@ function createBaseResponse(): Response {
     uploadAbort: undefined,
     uploadStatus: undefined,
     uploadGc: undefined,
+    getBackground: undefined,
+    setBackground: undefined,
   };
 }
 
@@ -1597,6 +1970,12 @@ export const Response = {
     }
     if (message.uploadGc !== undefined) {
       UploadGcResponse.encode(message.uploadGc, writer.uint32(74).fork()).ldelim();
+    }
+    if (message.getBackground !== undefined) {
+      BackgroundConfig.encode(message.getBackground, writer.uint32(82).fork()).ldelim();
+    }
+    if (message.setBackground !== undefined) {
+      BackgroundConfig.encode(message.setBackground, writer.uint32(90).fork()).ldelim();
     }
     return writer;
   },
@@ -1671,6 +2050,20 @@ export const Response = {
 
           message.uploadGc = UploadGcResponse.decode(reader, reader.uint32());
           continue;
+        case 10:
+          if (tag !== 82) {
+            break;
+          }
+
+          message.getBackground = BackgroundConfig.decode(reader, reader.uint32());
+          continue;
+        case 11:
+          if (tag !== 90) {
+            break;
+          }
+
+          message.setBackground = BackgroundConfig.decode(reader, reader.uint32());
+          continue;
       }
       if ((tag & 7) === 4 || tag === 0) {
         break;
@@ -1691,6 +2084,8 @@ export const Response = {
       uploadAbort: isSet(object.uploadAbort) ? globalThis.Boolean(object.uploadAbort) : undefined,
       uploadStatus: isSet(object.uploadStatus) ? UploadStatusResponse.fromJSON(object.uploadStatus) : undefined,
       uploadGc: isSet(object.uploadGc) ? UploadGcResponse.fromJSON(object.uploadGc) : undefined,
+      getBackground: isSet(object.getBackground) ? BackgroundConfig.fromJSON(object.getBackground) : undefined,
+      setBackground: isSet(object.setBackground) ? BackgroundConfig.fromJSON(object.setBackground) : undefined,
     };
   },
 
@@ -1723,6 +2118,12 @@ export const Response = {
     if (message.uploadGc !== undefined) {
       obj.uploadGc = UploadGcResponse.toJSON(message.uploadGc);
     }
+    if (message.getBackground !== undefined) {
+      obj.getBackground = BackgroundConfig.toJSON(message.getBackground);
+    }
+    if (message.setBackground !== undefined) {
+      obj.setBackground = BackgroundConfig.toJSON(message.setBackground);
+    }
     return obj;
   },
 
@@ -1751,6 +2152,12 @@ export const Response = {
       : undefined;
     message.uploadGc = (object.uploadGc !== undefined && object.uploadGc !== null)
       ? UploadGcResponse.fromPartial(object.uploadGc)
+      : undefined;
+    message.getBackground = (object.getBackground !== undefined && object.getBackground !== null)
+      ? BackgroundConfig.fromPartial(object.getBackground)
+      : undefined;
+    message.setBackground = (object.setBackground !== undefined && object.setBackground !== null)
+      ? BackgroundConfig.fromPartial(object.setBackground)
       : undefined;
     return message;
   },
