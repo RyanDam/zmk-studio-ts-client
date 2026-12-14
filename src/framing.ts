@@ -53,13 +53,19 @@ export function get_decoder(): Transformer<Uint8Array, Uint8Array> {
             state = DecodeState.AWAITING_DATA;
             break;
           default:
-            return controller.error('Expected SoF to start decoding');
+            // Stray byte between frames: drop it and stay IDLE. Erroring here
+            // would kill the whole response stream over one corrupted byte.
+            break;
         }
         break;
       case DecodeState.AWAITING_DATA:
         switch (b) {
           case FRAMING_SOF:
-            return controller.error('Unexpected SoF mid-frame');
+            // A new SoF mid-frame: the previous frame was truncated on the
+            // wire (lost or corrupted bytes). Drop the partial frame and
+            // resync on the new frame start instead of erroring the stream.
+            data = [];
+            break;
           case FRAMING_ESC:
             state = DecodeState.ESCAPED;
             break;

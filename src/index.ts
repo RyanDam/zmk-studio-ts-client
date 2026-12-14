@@ -3,7 +3,6 @@ import { Request, Response, RequestResponse, Notification } from './studio';
 import { get_encoder, get_decoder } from './framing';
 import { RpcTransport } from './transport';
 
-import { Mutex } from 'async-mutex';
 import { ErrorConditions } from './meta';
 export { Request, RequestResponse, Response, Notification };
 export { ErrorConditions };
@@ -15,6 +14,20 @@ export interface RpcConnection {
   notification_readable: ReadableStream<Notification>;
   current_request: number;
 }
+
+interface PendingCall {
+  resolve: (value: RequestResponse) => void;
+  reject: (reason: unknown) => void;
+}
+
+interface ConnectionInternals {
+  pending: Map<number, PendingCall>;
+  writeRequest: (request: Request) => Promise<void>;
+}
+
+// Per-connection state that call_rpc needs but the public RpcConnection
+// shape (consumed opaquely by apps) should not carry.
+const connectionInternals = new WeakMap<RpcConnection, ConnectionInternals>();
 
 export interface CreateRpcConnectionOpts {
   signal?: AbortSignal;
@@ -73,16 +86,76 @@ export function create_rpc_connection(transport: RpcTransport, opts?: CreateRpcC
     { signal: opts?.signal }
   );
 
-  return {
+  const conn: RpcConnection = {
     label: transport.label,
     request_response_readable,
     request_writable,
     notification_readable,
     current_request: 0,
   };
-}
 
-const rpcMutex = new Mutex();
+  // Per-connection dispatch: ONE reader routes every response to the caller
+  // waiting on its requestId. A late or unknown response is dropped; when the
+  // stream ends or errors, every pending caller is rejected, so a dead
+  // connection can never leave calls stranded (the old per-call reader +
+  // module-global mutex did exactly that on one lost or delayed frame).
+  const pending = new Map<number, PendingCall>();
+
+  // Writes serialize per connection (one writable stream); a failed write
+  // must not poison the chain for later calls.
+  let writeChain: Promise<unknown> = Promise.resolve();
+  const writeRequest = (request: Request): Promise<void> => {
+    const run = writeChain.then(async () => {
+      const writer = request_writable.getWriter();
+      try {
+        await writer.write(request);
+      } finally {
+        writer.releaseLock();
+      }
+    });
+    writeChain = run.catch(() => undefined);
+    return run;
+  };
+
+  void (async () => {
+    const reader = request_response_readable.getReader();
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const waiter = pending.get(value.requestId);
+        if (!waiter) continue; // late reply to a call that already gave up
+        pending.delete(value.requestId);
+        if (value.meta?.noResponse) {
+          waiter.reject(new NoResponseError());
+        } else if (value.meta?.simpleError !== undefined) {
+          // IMPORTANT: GENERIC = 0 is a *valid* error and falsy. Branch on the
+          // oneof presence (ts-proto leaves the arm `undefined` when the field
+          // was not on the wire), never on truthiness, or generic errors get
+          // silently swallowed.
+          waiter.reject(new MetaError(value.meta.simpleError));
+        } else {
+          waiter.resolve(value);
+        }
+      }
+      const closed = new Error('RPC connection closed');
+      for (const waiter of pending.values()) waiter.reject(closed);
+      pending.clear();
+    } catch (e) {
+      for (const waiter of pending.values()) waiter.reject(e);
+      pending.clear();
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // Stream already released — nothing to do.
+      }
+    }
+  })();
+
+  connectionInternals.set(conn, { pending, writeRequest });
+  return conn;
+}
 
 export class NoResponseError extends Error {
   constructor() {
@@ -103,38 +176,43 @@ export class MetaError extends Error {
 
 export async function call_rpc(
   conn: RpcConnection,
-  req: Omit<Request, 'requestId'>
+  req: Omit<Request, 'requestId'>,
+  timeoutMs?: number,
 ): Promise<RequestResponse> {
-  return await rpcMutex.runExclusive(async () => {
-    let request: Request = { ...req, requestId: conn.current_request++ };
+  const internals = connectionInternals.get(conn);
+  if (!internals) {
+    throw new Error('call_rpc: connection not created by create_rpc_connection');
+  }
 
-    let writer = conn.request_writable.getWriter();
-    await writer.write(request);
-    writer.releaseLock();
-
-    let reader = conn.request_response_readable.getReader();
-
-    let { done, value } = await reader.read();
-    reader.releaseLock();
-
-    if (done || !value) {
-      throw 'No response';
-    }
-
-    if (value.requestId != request.requestId) {
-      throw 'Mismatch request IDs';
-    }
-
-    if (value.meta?.noResponse) {
-      throw new NoResponseError();
-    } else if (value.meta?.simpleError !== undefined) {
-      // IMPORTANT: GENERIC = 0 is a *valid* error and falsy. Branch on the
-      // oneof presence (ts-proto leaves the arm `undefined` when the field
-      // was not on the wire), never on truthiness, or generic errors get
-      // silently swallowed.
-      throw new MetaError(value.meta.simpleError);
-    }
-
-    return value;
+  const requestId = conn.current_request++;
+  const response = new Promise<RequestResponse>((resolve, reject) => {
+    internals.pending.set(requestId, { resolve, reject });
   });
+
+  try {
+    await internals.writeRequest({ ...req, requestId });
+  } catch (e) {
+    internals.pending.delete(requestId);
+    throw e;
+  }
+
+  if (timeoutMs && timeoutMs > 0) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        response,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            // Drop the waiter: a reply that arrives late is then discarded by
+            // the dispatch loop instead of desynchronising later calls.
+            internals.pending.delete(requestId);
+            reject(new Error(`RPC timeout after ${timeoutMs}ms`));
+          }, timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+  return await response;
 }
