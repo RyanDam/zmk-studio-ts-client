@@ -49,7 +49,7 @@ describe('call_rpc meta error handling', () => {
   it('resolves normally when no meta was on the wire', async () => {
     const response: RequestResponse = {
       requestId: 0,
-      settings: { getSettings: { bluetooth: undefined, sleep: undefined, endpoint: undefined } },
+      settings: { getSettings: { bluetooth: undefined, sleep: undefined, endpoint: undefined, diagnostics: undefined } },
     };
     await expect(call_rpc(fakeConn(response), {})).resolves.toBe(response);
   });
