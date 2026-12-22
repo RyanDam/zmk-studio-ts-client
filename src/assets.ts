@@ -12,13 +12,11 @@ export const protobufPackage = "zmk.assets";
 /**
  * Coban Tab 1a assets subsystem (backlog a14): manifest list + activate;
  * functional port of pad10a's set_gif_bg/gif-size readback, with one
- * concept ("which art is active"). Bulk chunked upload is a15 — the
- * transfer messages deliberately do NOT exist here yet, so a15 adds them
- * without changing these tags.
+ * concept ("which art is active"). The a15 bulk chunked-upload messages
+ * (tags 4-9) were added alongside this subsystem without renumbering.
  *
- * delete_asset is defined but answered with a generic error until a15's
- * writable manifest exists (the partition image is read-only, packed at
- * build time): the wire contract stays stable across a15.
+ * delete_asset removes uploaded assets; built-ins (packed into the
+ * read-only factory image) answer false — the wire contract is stable.
  */
 
 export interface AssetInfo {
